@@ -4,6 +4,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versioning: [SemVer](https://semver.org/). The IPC protocol version is bumped on
 any incompatible change between `neals` and `nealsd`.
 
+## [Unreleased]
+
+### Fixed
+
+- `neals up` no longer wraps `devenv` with host `stdbuf`. That preload
+  (`libstdbuf.so` from the distro) broke Nix-linked tools built against an
+  older glibc (e.g. Node 14: `GLIBC_2.38 not found`).
+
 ## [1.0.1] - 2026-11-19
 
 ### Fixed
