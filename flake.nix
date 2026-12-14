@@ -54,7 +54,6 @@
             packages = [
               rust
               pkgs.git
-              pkgs.caddy
               devenv.packages.${system}.default
             ]
             ++ pkgs.lib.optionals pkgs.stdenv.isLinux [

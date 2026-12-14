@@ -2,11 +2,11 @@
 
 | Unit | Role |
 |------|------|
-| `nealsd@.service` | Per-user daemon (`nealsd@$USER`): Caddy, netns, proxies |
+| `nealsd@.service` | Per-user daemon (`nealsd@$USER`): http proxy, netns, TCP forwarders |
 | `neals-hosts-sync.path` | Watches `/run/neals/hosts` (written by `nealsd`) |
 | `neals-hosts-sync.service` | Oneshot: merges that fragment into `/etc/hosts` |
 
-`nealsd@$USER` gets `CAP_NET_BIND_SERVICE` so Caddy can take `:80` when free
+`nealsd@$USER` gets `CAP_NET_BIND_SERVICE` so its built-in http proxy can take `:80` when free
 (else `:2015`+). Serves `http://{service}.{project}.localhost[:port]/`.
 
 Host DNS uses a **fixed** path (`/run/neals/hosts`) so it works on any home
@@ -40,7 +40,7 @@ sudo systemctl enable --now "nealsd@$USER"
 sudo systemctl enable --now neals-hosts-sync.path
 ```
 
-The unit puts `/home/%i/.nix-profile/bin` on `PATH`, so nix-provided `caddy`
+The unit puts `/home/%i/.nix-profile/bin` on `PATH`, so nix-provided `devenv`
 works without an override. (`%h` is unusable here: in system units it resolves
 to `/root` and ignores `User=`.) If the home directory is not under `/home`,
 add a drop-in with the real path:

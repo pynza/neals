@@ -40,7 +40,7 @@ pub fn ensure_daemon() -> Result<()> {
             return Ok(());
         }
     }
-    bail!("failed to start nealsd (check ~/.local/state/neals/nealsd.log and caddy.log)");
+    bail!("failed to start nealsd (check ~/.local/state/neals/nealsd.log)");
 }
 
 /// `Ok(false)` means nothing is listening; a daemon speaking another protocol is an error.

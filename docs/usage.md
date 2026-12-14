@@ -90,11 +90,9 @@ is `cd be`, not a flag.
 | `~/.config/neals/projects.json` | Project registry (name → path) |
 | `~/.local/state/neals/<project>.log` | Project stdout/stderr from `devenv up --mode all` |
 | `~/.local/state/neals/nealsd.log` | Ad-hoc daemon log |
-| `~/.local/state/neals/caddy.json` | Generated Caddy config |
-| `~/.local/state/neals/caddy.log` | Caddy log |
 | `$XDG_RUNTIME_DIR/neals/` | Ad-hoc IPC socket (0600) + per-project runtime; `$XDG_RUNTIME_DIR` must be set |
 | `/run/neals/nealsd.sock` | System daemon IPC (if installed) |
 | `<project>/.neals/*.sock` | Convenience symlinks to UNIX sockets |
 
 Override IPC with `NEALS_SOCKET`. Override HTTP listen with
-`NEALS_CADDY_HTTP_ADDR` (e.g. `127.0.0.1:8080`).
+`NEALS_HTTP_ADDR` (e.g. `127.0.0.1:8080`, or `-` to disable the HTTP proxy).

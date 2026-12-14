@@ -3,7 +3,7 @@ name: neals
 description: >-
   Local platform orchestrator for devenv projects (neals / nealsd): netns,
   127.53.x.y host endpoints, hybrid DNS (short in-guest / project_service on
-  host), Caddy routes at {service}.{project}.localhost, logs and project
+  host), HTTP routes at {service}.{project}.localhost, logs and project
   shell. Use when the user mentions neals, nealsd, neals up/down, *.localhost
   project URLs, NEALS_*_PORT, devenv.nix neals block, or running devenv apps
   under Neals.
@@ -15,7 +15,7 @@ Linux-only orchestrator for [devenv](https://devenv.sh) projects. A daemon
 (`nealsd`) registers projects, starts each in its own network namespace,
 assigns each TCP service a `127.53.x.y` host endpoint on the preferred port,
 reverse-proxies into guest `127.0.0.1` binds, and exposes selected HTTP
-services as `http://{service}.{project}.localhost` via Caddy.
+services as `http://{service}.{project}.localhost` via the built-in proxy in nealsd.
 
 Upstream docs (Neals repository): `README.md`, `docs/`, `docs/examples/`.
 
@@ -27,13 +27,13 @@ Upstream docs (Neals repository): `README.md`, `docs/`, `docs/examples/`.
 - **DNS**: in-guest short name (`db`) + `{project}_{service}`; on the host
   only the long name (`neals-hosts-sync.path` merges `/etc/hosts`, or
   `sudo neals hosts apply`).
-- **Proxy**: only services with `proxy = true` (or UNIX socket) get a Caddy
+- **Proxy**: only services with `proxy = true` (or UNIX socket) get an HTTP
   hostname. Plain `port` services are private (host DNS / `neals bash`).
 - **Binds**: apps must listen on `127.0.0.1` at the guest port (not `0.0.0.0`).
 - **Env**: Neals injects `NEALS_<SERVICE>_PORT` (and `NEALS_RUNTIME` for
   sockets). It does **not** edit `.env`; wire e.g. `DB_HOST=db` +
   `${NEALS_DB_PORT}`.
-- **Daemon**: systemd `nealsd@$USER` (system mode, Caddy often on `:80`) or
+- **Daemon**: systemd `nealsd@$USER` (system mode, HTTP proxy often on `:80`) or
   ad-hoc auto-start from the CLI (URLs may need `:{port}` if not on 80).
 
 ## Typical workflow
@@ -61,7 +61,7 @@ neals = {
   services = {
     redis.port = 6379;                      # private TCP — no *.localhost
     api = { port = 8000; proxy = true; };   # http://api.demo.localhost
-    backend.socket = "backend.sock";        # UNIX in $NEALS_RUNTIME + Caddy
+    backend.socket = "backend.sock";        # UNIX in $NEALS_RUNTIME, proxied
   };
 };
 ```
@@ -85,11 +85,11 @@ Global: `-y` / `--yes` skips confirmations.
 | Path | Role |
 |------|------|
 | `~/.config/neals/projects.json` | Registry |
-| `~/.local/state/neals/` | Logs, Caddy config |
+| `~/.local/state/neals/` | Logs, shell rc snippets |
 | `/run/neals/nealsd.sock` | System IPC |
 | `$XDG_RUNTIME_DIR/neals/` | Ad-hoc IPC + runtime |
 
-`NEALS_SOCKET`, `NEALS_CADDY_HTTP_ADDR` override IPC / Caddy listen.
+`NEALS_SOCKET`, `NEALS_HTTP_ADDR` override IPC / HTTP listen (`-` disables the proxy).
 `NEALS_ALLOW_HOST_LOOPBACK=1` on **nealsd** lets guests reach host `127.0.0.1`
 via `10.0.2.2` (off by default; IDE debuggers).
 

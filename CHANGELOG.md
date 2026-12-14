@@ -6,6 +6,23 @@ any incompatible change between `neals` and `nealsd`.
 
 ## [Unreleased]
 
+### Changed
+
+- **Caddy is no longer needed.** `nealsd` now has a built-in HTTP reverse proxy
+  for `{service}.{project}.localhost` (same port preference: `:80`, then
+  `:2015`, then the next free port). It keeps the original `Host`, sets
+  `X-Forwarded-For` / `-Proto` / `-Host`, tunnels upgrades (WebSocket), and
+  swaps routes atomically in memory: no child process, admin socket or
+  `caddy.json`. An unknown host lists the active routes; an unreachable
+  upstream gets a `502` naming the target.
+- `NEALS_CADDY_HTTP_ADDR` is renamed to `NEALS_HTTP_ADDR` (`-` disables the
+  proxy). `neals doctor` checks the built-in proxy instead of a `caddy` binary.
+
+### Removed
+
+- The `caddy` runtime dependency (deb/rpm `Recommends`, flake dev shell, CI),
+  `NEALS_CADDY_CMD`, and `~/.local/state/neals/caddy.{json,log}`.
+
 ### Fixed
 
 - `neals up` no longer wraps `devenv` with host `stdbuf`. That preload

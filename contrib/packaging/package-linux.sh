@@ -157,7 +157,7 @@ System daemon (portless *.localhost on :80):
   sudo systemctl enable --now "nealsd@\$USER"
   sudo systemctl enable --now neals-hosts-sync.path
 
-Requires at runtime: Linux + systemd, nix, devenv, caddy on PATH
+Requires at runtime: Linux + systemd, nix, devenv
 EOF
 
 if [[ "${DEB_ONLY:-0}" != "1" ]]; then
@@ -226,12 +226,12 @@ Architecture: ${ARCH_DEB}
 Maintainer: Neals contributors <noreply@users.noreply.github.com>
 Installed-Size: ${INSTALLED_SIZE}
 Depends: libc6, bubblewrap, slirp4netns
-Recommends: caddy, bash-completion
+Recommends: bash-completion
 Homepage: https://github.com/pynza/neals
 Description: Local devenv project orchestrator
  Neals registers devenv projects, runs each in a network namespace via
  bubblewrap/slirp4netns, allocates host loopback ports, and reverse-proxies
- {service}.{project}.localhost with Caddy.
+ {service}.{project}.localhost with its built-in http proxy.
  On install (sudo apt install ./neals_*.deb / dnf install ./neals-*.rpm),
  optionally enables nealsd@\$SUDO_USER and shell completion.
 EOF
@@ -262,7 +262,7 @@ description: |
   Local devenv project orchestrator.
   Registers devenv projects, runs each in a network namespace via
   bubblewrap/slirp4netns, allocates host loopback ports, and reverse-proxies
-  {service}.{project}.localhost with Caddy.
+  {service}.{project}.localhost with its built-in http proxy.
   On install, optionally enables nealsd@\$SUDO_USER and shell completion.
 homepage: https://github.com/pynza/neals
 license: MIT
@@ -271,7 +271,6 @@ depends:
   - bubblewrap
   - slirp4netns
 recommends:
-  - caddy
   - bash-completion
 contents:
   - src: ${USR}

@@ -7,9 +7,9 @@ and proxies the preferred port into the guest (so two projects can both expose
 
 | Declaration | Meaning |
 |-------------|---------|
-| `services.redis.port = 6379` | Guest binds `:6379`; host `127.53.x.y:6379`; no Caddy |
+| `services.redis.port = 6379` | Guest binds `:6379`; host `127.53.x.y:6379`; not proxied |
 | `services.api = { port = 8000; proxy = true; }` | Same + reverse proxy `api.<project>.localhost` |
-| `services.backend.socket = "backend.sock"` | UNIX socket under `NEALS_RUNTIME` + Caddy |
+| `services.backend.socket = "backend.sock"` | UNIX socket under `NEALS_RUNTIME`, proxied |
 
 Legacy `neals.route.<name> = "tcp" | "*.sock"` still works (ephemeral TCP +
 proxy, or UNIX) but is deprecated — prefer `neals.services`.
@@ -55,7 +55,7 @@ Service names: uppercase, `-` → `_`. Apps must bind **exactly**
 (`demo_redis → 127.53.0.1:6379`).
 
 Public URL shape (proxy services only):
-`http://{service}.{project}.localhost[:caddy-port]`.
+`http://{service}.{project}.localhost[:http-port]`.
 
 `neals bash` / `neals exec` enter the project's user, net, and mount namespaces,
 so inside the shell the guest ports, short DNS names, and `/run` apply.
@@ -68,7 +68,7 @@ a project **cannot** reach the host’s `127.0.0.1` via the slirp gateway
 agents) unreachable from the guest.
 
 Neals itself does not need that path (traffic is host → guest via `127.53`
-and Caddy). Apps that must call **back** to something on the host loopback
+and the built-in HTTP proxy). Apps that must call **back** to something on the host loopback
 (IDE debuggers, local callbacks) need an opt-in on **nealsd**:
 
 ```bash
@@ -101,4 +101,10 @@ daemon allows it.
 | System | `nealsd@.service` | prefers `:80`, else `:2015`+ | no port if `:80` |
 | Ad-hoc | CLI auto-start / `cargo run -p nealsd` | same preference (`:80` usually fails without CAP) | `:{port}` if not 80 |
 
-Override with `NEALS_CADDY_HTTP_ADDR` (no auto-fallback).
+Override with `NEALS_HTTP_ADDR` (no auto-fallback; `-` disables the proxy).
+
+The proxy is part of `nealsd` (no external binary). It routes by `Host`, keeps
+the original `Host` header, sets `X-Forwarded-For` / `-Proto` / `-Host`, and
+tunnels upgrades (WebSocket). Plain HTTP/1.1 only, no TLS. A request for an
+unknown host (or `http://localhost/`) lists the active routes; an upstream that
+is not listening gets `502` with the target address.

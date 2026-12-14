@@ -1,18 +1,19 @@
-mod caddy;
 mod handler;
 pub mod hosts;
 pub mod netns;
+mod paths;
 mod ports;
+mod proxy;
 mod state;
 
 pub use handler::handle_request;
 pub use state::AppState;
 
 use anyhow::{bail, Context, Result};
-use caddy::CaddyManager;
 use neals_common::{
     daemon_socket, decode_request, encode_response, ensure_dir, runtime_dir, Response,
 };
+use proxy::HttpProxy;
 use std::fs::Permissions;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -30,18 +31,18 @@ pub async fn run() -> Result<()> {
     let listener = bind_socket(&sock).await?;
     eprintln!("nealsd: ipc {}", sock.display());
 
-    let caddy = CaddyManager::start()
+    let http = HttpProxy::start()
         .await
-        .context("failed to start caddy")?;
-    let http = caddy.http_addr();
-    if http.is_empty() {
-        eprintln!("nealsd: caddy disabled");
-    } else {
-        eprintln!("nealsd: http  http://{http}/  (Host: {{service}}.{{project}}.localhost)");
+        .context("failed to start the http proxy")?;
+    match http.http_addr() {
+        Some(addr) => {
+            eprintln!("nealsd: http  http://{addr}/  (Host: {{service}}.{{project}}.localhost)")
+        }
+        None => eprintln!("nealsd: http proxy disabled"),
     }
     let state = Arc::new(Mutex::new(AppState {
         projects: Default::default(),
-        caddy,
+        http,
         leases: Default::default(),
     }));
     state.lock().await.reconcile().await;

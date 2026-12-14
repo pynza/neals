@@ -9,7 +9,7 @@ Type=simple
 User=%i
 Group=%i
 
-# :80 for Caddy (inherited by the child). Do not set NoNewPrivileges — bwrap needs userns.
+# :80 for the built-in http proxy. Do not set NoNewPrivileges — bwrap needs userns.
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 
@@ -18,10 +18,10 @@ RuntimeDirectoryMode=0700
 Environment=XDG_RUNTIME_DIR=/run
 
 Environment=NEALS_MODE=system
-# Per-user nix tools (caddy, devenv) without writing to /etc on install/upgrade.
+# Per-user nix tools (devenv) without writing to /etc on install/upgrade.
 # %h is /root for system units and ignores User=, so use the instance name.
 Environment=PATH=/home/%i/.nix-profile/bin:/usr/local/bin:/usr/bin:/bin
-# Caddy port: prefer :80, else :2015+, via nealsd (do not pin NEALS_CADDY_HTTP_ADDR here)
+# HTTP port: prefer :80, else :2015+, picked by nealsd (do not pin NEALS_HTTP_ADDR here)
 
 # Override path: systemctl edit nealsd@USER (drop-ins survive package upgrades)
 ExecStart=/usr/local/bin/nealsd

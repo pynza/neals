@@ -38,7 +38,7 @@ export XDG_CONFIG_HOME="$TMP/config"
 export XDG_STATE_HOME="$TMP/state"
 export XDG_RUNTIME_DIR="$TMP/runtime"
 export NEALS_SOCKET="$TMP/runtime/neals/nealsd.sock"
-export NEALS_CADDY_CMD="-"
+export NEALS_HTTP_ADDR="-"
 UP_WRAP="$TMP/up.sh"
 cat >"$UP_WRAP" <<'EOF'
 #!/bin/sh

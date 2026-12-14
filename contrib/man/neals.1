@@ -12,7 +12,7 @@ registers devenv projects, talks to the
 daemon over a UNIX socket, starts and stops projects in per-project network
 namespaces, exposes HTTP routes at
 .BI {service}.{project}.localhost
-via Caddy, and provides a live log view plus a project shell in the same
+via a built-in HTTP proxy in nealsd, and provides a live log view plus a project shell in the same
 namespace.
 .PP
 Requires
@@ -21,7 +21,7 @@ and
 .B slirp4netns
 on the host.
 .PP
-With the systemd system unit installed, Caddy prefers
+With the systemd system unit installed, the HTTP proxy prefers
 .B 127.0.0.1:80
 (portless URLs). If
 .B :80
@@ -171,7 +171,7 @@ Print a one-line snippet to enable shell completion
 Project registry.
 .TP
 .I ~/.local/state/neals/
-Project logs, Caddy config, shell rc snippets.
+Project logs, shell rc snippets.
 .TP
 .I $XDG_RUNTIME_DIR/neals/
 Ad-hoc IPC socket (mode 0600) and per-project runtime files.
@@ -188,8 +188,8 @@ Convenience symlinks to UNIX sockets (do not bind here).
 .B NEALS_SOCKET
 Override the IPC socket path.
 .TP
-.B NEALS_CADDY_HTTP_ADDR
-Override Caddy listen address (e.g.
+.B NEALS_HTTP_ADDR
+Override the HTTP proxy listen address, or \fB-\fR to disable it (e.g.
 .BR 127.0.0.1:8080 ).
 .TP
 .B NEALS_MODE

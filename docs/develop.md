@@ -7,7 +7,7 @@ cargo build -p neals -p nealsd
 cargo run -p neals -- --help
 ```
 
-`nix develop` puts the Rust toolchain plus `devenv`, `caddy`, and (on Linux)
+`nix develop` puts the Rust toolchain plus `devenv` and (on Linux)
 `bwrap` / `slirp4netns` on `PATH`. The flake pins **devenv** to the version in
 [Install → Tested with](install.md#requirements); other tools come from the
 locked nixpkgs and may differ slightly from that table.

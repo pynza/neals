@@ -1,5 +1,5 @@
-use crate::caddy::{ensure_neals_symlinks, project_runtime_dir};
 use crate::netns::{self, bwrap_command, require_tools, start_proxies, wait_netns_pid};
+use crate::paths::{ensure_neals_symlinks, project_runtime_dir};
 use crate::state::{stop_process_group, AppState, BoundRoute, BoundTarget, RunningProject};
 use neals_common::{
     ensure_dir, env_port_var, open_log, read_neals_services, state_dir, Registry, Request,
@@ -76,16 +76,13 @@ async fn up_project(name: &str, state: &Arc<Mutex<AppState>>) -> Result<(), Stri
     };
 
     {
-        let mut state = state.lock().await;
+        let state = state.lock().await;
         let mut snapshot = state.proxy_snapshot();
         let proxied: Vec<_> = bound.iter().filter(|r| r.proxy).cloned().collect();
         if !proxied.is_empty() {
             snapshot.push((name.to_string(), proxied));
         }
-        if let Err(e) = state.caddy.apply_routes(&snapshot).await {
-            release_bound_ports(&mut state, &bound);
-            return Err(e.to_string());
-        }
+        state.http.apply_routes(&snapshot);
     }
 
     let log_path = project_log_path(name).map_err(|e| e.to_string())?;
@@ -158,7 +155,7 @@ async fn up_project(name: &str, state: &Arc<Mutex<AppState>>) -> Result<(), Stri
             let mut state = state.lock().await;
             release_bound_ports(&mut state, &bound);
             let snapshot = state.proxy_snapshot();
-            let _ = state.caddy.apply_routes(&snapshot).await;
+            state.http.apply_routes(&snapshot);
             return Err(format!("failed to spawn `{program}`: {e}"));
         }
     };
@@ -168,7 +165,7 @@ async fn up_project(name: &str, state: &Arc<Mutex<AppState>>) -> Result<(), Stri
             let mut state = state.lock().await;
             release_bound_ports(&mut state, &bound);
             let snapshot = state.proxy_snapshot();
-            let _ = state.caddy.apply_routes(&snapshot).await;
+            state.http.apply_routes(&snapshot);
             return Err(format!("spawned `{program}` has no pid"));
         }
     };
@@ -178,7 +175,7 @@ async fn up_project(name: &str, state: &Arc<Mutex<AppState>>) -> Result<(), Stri
         let mut state = state.lock().await;
         release_bound_ports(&mut state, &bound);
         let snapshot = state.proxy_snapshot();
-        let _ = state.caddy.apply_routes(&snapshot).await;
+        state.http.apply_routes(&snapshot);
         let tail = last_log_lines(&log_path, 8);
         return Err(format!(
             "project process exited early ({status}){}",
@@ -196,7 +193,7 @@ async fn up_project(name: &str, state: &Arc<Mutex<AppState>>) -> Result<(), Stri
             let mut state = state.lock().await;
             release_bound_ports(&mut state, &bound);
             let snapshot = state.proxy_snapshot();
-            let _ = state.caddy.apply_routes(&snapshot).await;
+            state.http.apply_routes(&snapshot);
             return Err(e.to_string());
         }
     };
@@ -208,7 +205,7 @@ async fn up_project(name: &str, state: &Arc<Mutex<AppState>>) -> Result<(), Stri
             let mut state = state.lock().await;
             release_bound_ports(&mut state, &bound);
             let snapshot = state.proxy_snapshot();
-            let _ = state.caddy.apply_routes(&snapshot).await;
+            state.http.apply_routes(&snapshot);
             return Err(format!("slirp4netns: {e:#}"));
         }
     };
@@ -221,7 +218,7 @@ async fn up_project(name: &str, state: &Arc<Mutex<AppState>>) -> Result<(), Stri
             let mut state = state.lock().await;
             release_bound_ports(&mut state, &bound);
             let snapshot = state.proxy_snapshot();
-            let _ = state.caddy.apply_routes(&snapshot).await;
+            state.http.apply_routes(&snapshot);
             return Err(format!("{e:#}"));
         }
     };
@@ -232,7 +229,7 @@ async fn up_project(name: &str, state: &Arc<Mutex<AppState>>) -> Result<(), Stri
         stop_process_group(pid, &mut child).await;
         release_bound_ports(&mut state, &bound);
         let snapshot = state.proxy_snapshot();
-        let _ = state.caddy.apply_routes(&snapshot).await;
+        state.http.apply_routes(&snapshot);
         return Err(format!("project `{name}` is already running"));
     }
     state.projects.insert(

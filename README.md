@@ -7,15 +7,14 @@ https://github.com/user-attachments/assets/f93dfff4-c790-49d3-97dc-eaf521f60ded
 Neals runs each project in its own network namespace, gives each TCP service a
 dedicated `127.53.x.y` host address (preferred ports without collisions),
 reverse-proxies into guest `127.0.0.1` binds, and exposes selected HTTP
-services at `{service}.{project}.localhost` via Caddy — with hybrid DNS
+services at `{service}.{project}.localhost` via a built-in proxy — with hybrid DNS
 names (`db` in-guest, `{project}_db` on the host), multiplexed process logs,
 and a project shell in the same namespace.
 
 ## Install
 
 Linux + systemd. Needs `bwrap`, `slirp4netns`, [nix](https://nixos.org),
-[devenv](https://devenv.sh) ≥ 2, and [caddy](https://caddyserver.com) on
-`PATH`. Tested-with versions: [docs/install.md](docs/install.md#requirements).
+and [devenv](https://devenv.sh) ≥ 2 on `PATH`. Tested-with versions: [docs/install.md](docs/install.md#requirements).
 
 From [GitHub Releases](https://github.com/pynza/neals/releases):
 
@@ -27,7 +26,7 @@ sudo apt install ./neals_*_amd64.deb          # or *_arm64.deb
 sudo dnf install ./neals-*-1.x86_64.rpm       # or *.aarch64.rpm
 ```
 
-Post-install can enable `nealsd@$USER` (Caddy on `:80`) and shell completion.
+Post-install can enable `nealsd@$USER` (HTTP proxy on `:80`) and shell completion.
 Manual / Arch / ad-hoc / packaging details: [docs/install.md](docs/install.md).
 
 ## Quick start
@@ -48,9 +47,9 @@ In a project with `devenv.nix`:
   neals = {
     name = "demo";
     services = {
-      redis.port = 6379;                      # private TCP (no Caddy)
+      redis.port = 6379;                      # private TCP (not proxied)
       api = { port = 8000; proxy = true; };   # http://api.demo.localhost
-      backend.socket = "backend.sock";        # UNIX under NEALS_RUNTIME + Caddy
+      backend.socket = "backend.sock";        # UNIX under NEALS_RUNTIME, proxied
     };
   };
 

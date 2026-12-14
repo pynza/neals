@@ -11,7 +11,6 @@
 **Needs on PATH** (not shipped by the package):
 
 - [`nix`](https://nixos.org) and [`devenv`](https://devenv.sh) ≥ 2 (projects)
-- [`caddy`](https://caddyserver.com) (or under `~/.nix-profile/bin`)
 - For system (portless) mode: `127.0.0.1:80` free
 
 **Tested with** (development baseline; nearby versions are usually fine —
@@ -20,7 +19,6 @@ check with `neals doctor` if something breaks):
 | Package | Version |
 |---------|---------|
 | devenv | 2.3.0 |
-| caddy | 2.11.4 |
 | bubblewrap | 0.9.0 |
 | slirp4netns | 1.2.1 |
 | nix | 2.35.1 |
@@ -40,7 +38,7 @@ sudo dnf install ./neals-*-1.x86_64.rpm       # or *.aarch64.rpm
 `dpkg -i` / `rpm -i` also work; if Depends are missing, run
 `sudo apt-get install -f` (or install `bubblewrap` + `slirp4netns` by hand).
 
-Post-install asks `[Y/n]` to enable `nealsd@$SUDO_USER` (Caddy on `:80`,
+Post-install asks `[Y/n]` to enable `nealsd@$SUDO_USER` (HTTP proxy on `:80`,
 portless `http://{service}.{project}.localhost/`), `neals-hosts-sync.path`
 (auto `/etc/hosts` aliases), and shell completion.
 Overrides: `NEALS_DEB_SETUP=0` skip, `NEALS_DEB_SETUP=y` auto-yes
@@ -94,7 +92,7 @@ sudo systemctl enable --now neals-hosts-sync.path
 ```
 
 The unit already includes `/home/%i/.nix-profile/bin` on `PATH` for nix-provided
-`caddy`. If your home is not under `/home`, add a drop-in
+`devenv`. If your home is not under `/home`, add a drop-in
 (`systemctl edit nealsd@$USER`) with the real path:
 
 ```ini
@@ -116,6 +114,6 @@ cargo build -p neals -p nealsd
 export PATH="$PWD/target/debug:$PATH"
 ```
 
-Ad-hoc mode auto-starts `nealsd` on first use. Caddy prefers `:80`, then
-`:2015`, then the next free port — URLs need the port unless Caddy got `:80`:
+Ad-hoc mode auto-starts `nealsd` on first use. The HTTP proxy prefers `:80`, then
+`:2015`, then the next free port — URLs need the port unless it got `:80`:
 `http://api.demo.localhost:2015/`

@@ -1,7 +1,7 @@
-use crate::caddy::CaddyManager;
 use crate::hosts;
 use crate::netns::SlirpHandle;
 use crate::ports::LoopbackLeases;
+use crate::proxy::HttpProxy;
 use neals_common::{service_host_name, ProjectRuntime, Registry, ServiceRuntime};
 use nix::errno::Errno;
 use nix::sys::signal::{kill, killpg, Signal};
@@ -126,20 +126,13 @@ pub struct RunningProject {
 #[derive(Default)]
 pub struct AppState {
     pub projects: HashMap<String, RunningProject>,
-    pub caddy: CaddyManager,
+    pub http: HttpProxy,
     pub leases: LoopbackLeases,
 }
 
 impl AppState {
     pub fn status(&self) -> Vec<ProjectRuntime> {
-        let proxy_port = {
-            let addr = self.caddy.http_addr();
-            if addr.is_empty() {
-                2015
-            } else {
-                crate::caddy::http_port_from_addr(addr)
-            }
-        };
+        let proxy_port = self.http.http_addr().map_or(2015, |a| a.port());
         self.projects
             .values()
             .map(|p| ProjectRuntime {
@@ -193,7 +186,7 @@ impl AppState {
     pub async fn reconcile(&self) {
         let projects = Registry::load().map(|r| r.projects).unwrap_or_default();
         for project in projects {
-            if let Ok(runtime) = crate::caddy::project_runtime_dir(&project.name) {
+            if let Ok(runtime) = crate::paths::project_runtime_dir(&project.name) {
                 sweep_project_processes(&runtime).await;
             }
         }
@@ -201,7 +194,7 @@ impl AppState {
     }
 
     pub async fn finish_cleanup(&mut self, running: &RunningProject) {
-        if let Ok(runtime) = crate::caddy::project_runtime_dir(&running.name) {
+        if let Ok(runtime) = crate::paths::project_runtime_dir(&running.name) {
             sweep_project_processes(&runtime).await;
         }
         running.slirp.stop().await;
@@ -210,11 +203,9 @@ impl AppState {
                 self.leases.release(ip);
             }
         }
-        let _ = crate::caddy::cleanup_neals_dir(&running.project_path);
+        let _ = crate::paths::cleanup_neals_dir(&running.project_path);
         let snapshot = self.proxy_snapshot();
-        if let Err(err) = self.caddy.apply_routes(&snapshot).await {
-            eprintln!("caddy apply after cleanup `{}`: {err:#}", running.name);
-        }
+        self.http.apply_routes(&snapshot);
         self.sync_hosts();
     }
 
@@ -254,7 +245,7 @@ impl AppState {
         for name in names {
             let _ = self.stop(&name).await;
         }
-        self.caddy.shutdown().await;
+        self.http.shutdown();
     }
 }
 

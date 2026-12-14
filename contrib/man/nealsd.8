@@ -17,7 +17,7 @@ binds, injects preferred guest ports as
 .BI NEALS_ SERVICE _PORT ,
 manages
 .B .neals
-symlinks for UNIX services, and runs a dedicated Caddy instance that reverse-proxies
+symlinks for UNIX services, and runs a built-in HTTP reverse proxy for
 services with
 .B proxy = true
 at
@@ -53,8 +53,8 @@ must be set.
 Override with
 .BR NEALS_SOCKET .
 .SH HTTP
-Caddy listen preference (unless
-.B NEALS_CADDY_HTTP_ADDR
+Listen preference (unless
+.B NEALS_HTTP_ADDR
 is set):
 .B 127.0.0.1:80
 ,
@@ -71,29 +71,34 @@ so
 .B :80
 can succeed.
 .PP
-Caddy config and logs live under the state directory
-(typically
-.IR ~/.local/state/neals/ ).
+The proxy routes by
+.BR Host ,
+keeps the original
+.B Host
+header, sets
+.BR X\-Forwarded\-For ,
+.B X\-Forwarded\-Proto
+and
+.BR X\-Forwarded\-Host ,
+and tunnels upgrades (WebSocket). Plain HTTP/1.1, no TLS.
+An unknown host lists the active routes; an unreachable upstream gets
+.BR 502 .
 .SH ENVIRONMENT
 .TP
 .B NEALS_MODE
 .B system
 selects privileged HTTP defaults.
 .TP
-.B NEALS_CADDY_HTTP_ADDR
-Caddy listen address.
-.TP
-.B NEALS_CADDY_CMD
-Override Caddy binary/args, or
+.B NEALS_HTTP_ADDR
+HTTP proxy listen address
+.RI ( ip:port ),
+or
 .B \-
-to disable Caddy (tests).
+to disable the proxy (tests).
 .SH FILES
 .TP
 .I ~/.config/neals/projects.json
 Registry read by the daemon on up/down.
-.TP
-.I ~/.local/state/neals/caddy.json
-Generated Caddy config.
 .TP
 .I ~/.local/state/neals/*.log
 Per-project and daemon logs.
@@ -103,7 +108,6 @@ Systemd template unit.
 .SH SEE ALSO
 .BR neals (1),
 .BR systemctl (1),
-.BR caddy (1),
 .BR bwrap (1),
 .BR slirp4netns (1),
 .BR nsenter (1)

@@ -55,7 +55,7 @@ impl TestEnv {
         std::env::set_var("XDG_STATE_HOME", &state);
         std::env::set_var("XDG_RUNTIME_DIR", &runtime);
         std::env::set_var("NEALS_UP_CMD", "sleep 3600");
-        std::env::set_var("NEALS_CADDY_CMD", "-");
+        std::env::set_var("NEALS_HTTP_ADDR", "-");
         std::env::set_var("NEALS_HOSTS_FILE", state.join("etc-hosts"));
 
         let project_dir = root.join("demo-project");

@@ -63,7 +63,6 @@ pub fn run_doctor() -> Result<ExitCode> {
         check_nealsd(),
         check_on_path("nix", &["--version"], true),
         check_devenv(),
-        check_on_path("caddy", &["version"], true),
         check_on_path("bwrap", &["--version"], true),
         check_on_path("slirp4netns", &["--version"], true),
         check_on_path("nsenter", &["--version"], true),
@@ -247,18 +246,18 @@ fn check_hosts_sync() -> Check {
 }
 
 fn check_http() -> Check {
-    if caddy_on("127.0.0.1", 80) == Some(true) {
+    if nealsd_http_on("127.0.0.1", 80) == Some(true) {
         return Check::ok("http", "portless");
     }
-    for port in 2015u16..2015 + 256 {
-        if caddy_on("127.0.0.1", port) == Some(true) {
+    for port in 2015u16..2016 + 1024 {
+        if nealsd_http_on("127.0.0.1", port) == Some(true) {
             return Check::warn("http", format!("requires :{port} in URLs"));
         }
     }
-    Check::warn("http", "Caddy not listening")
+    Check::warn("http", "nealsd http proxy not listening")
 }
 
-fn caddy_on(host: &str, port: u16) -> Option<bool> {
+fn nealsd_http_on(host: &str, port: u16) -> Option<bool> {
     let sa = (host, port).to_socket_addrs().ok()?.next()?;
     let mut stream = TcpStream::connect_timeout(&sa, Duration::from_millis(300)).ok()?;
     let _ = stream.set_read_timeout(Some(Duration::from_millis(300)));
@@ -276,7 +275,7 @@ fn caddy_on(host: &str, port: u16) -> Option<bool> {
     let head = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
     Some(
         head.lines()
-            .any(|l| l.starts_with("server:") && l.contains("caddy")),
+            .any(|l| l.starts_with("server:") && l.contains("nealsd")),
     )
 }
 
