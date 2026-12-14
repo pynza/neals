@@ -121,6 +121,8 @@ async fn up_project(name: &str, state: &Arc<Mutex<AppState>>) -> Result<(), Stri
             return Err(format!("hosts: {e:#}"));
         }
     };
+    let network_ready = netns::network_ready_file(&runtime_proj);
+    let _ = std::fs::remove_file(&network_ready);
     let mut cmd = bwrap_command(
         &program,
         &args,
@@ -128,6 +130,7 @@ async fn up_project(name: &str, state: &Arc<Mutex<AppState>>) -> Result<(), Stri
         &runtime_root,
         &resolv_conf,
         &hosts_file,
+        &network_ready,
     );
     let session_runtime = PathBuf::from(format!("/run/user/{}", nix::unistd::getuid()));
     if session_runtime.is_dir() {
@@ -198,7 +201,7 @@ async fn up_project(name: &str, state: &Arc<Mutex<AppState>>) -> Result<(), Stri
         }
     };
 
-    let slirp = match netns::start_slirp(netns_pid).await {
+    let net = match netns::start_network(netns_pid, &log_path).await {
         Ok(handle) => handle,
         Err(e) => {
             stop_process_group(pid, &mut child).await;
@@ -206,14 +209,25 @@ async fn up_project(name: &str, state: &Arc<Mutex<AppState>>) -> Result<(), Stri
             release_bound_ports(&mut state, &bound);
             let snapshot = state.proxy_snapshot();
             state.http.apply_routes(&snapshot);
-            return Err(format!("slirp4netns: {e:#}"));
+            let tail = last_log_lines(&log_path, 4);
+            return Err(if tail.is_empty() {
+                format!("pasta: {e:#}")
+            } else {
+                format!("pasta: {e:#}\n{tail}")
+            });
         }
     };
+    if let Err(e) = std::fs::write(&network_ready, b"") {
+        eprintln!(
+            "nealsd: {}: {e} (guest waits 10s for the network)",
+            network_ready.display()
+        );
+    }
 
     let proxy_helpers = match start_proxies(&bound, netns_pid) {
         Ok(helpers) => helpers,
         Err(e) => {
-            slirp.stop().await;
+            net.stop().await;
             stop_process_group(pid, &mut child).await;
             let mut state = state.lock().await;
             release_bound_ports(&mut state, &bound);
@@ -225,7 +239,7 @@ async fn up_project(name: &str, state: &Arc<Mutex<AppState>>) -> Result<(), Stri
 
     let mut state = state.lock().await;
     if state.is_running(name) {
-        slirp.stop().await;
+        net.stop().await;
         stop_process_group(pid, &mut child).await;
         release_bound_ports(&mut state, &bound);
         let snapshot = state.proxy_snapshot();
@@ -242,7 +256,7 @@ async fn up_project(name: &str, state: &Arc<Mutex<AppState>>) -> Result<(), Stri
             started_at: Instant::now(),
             bound,
             project_path: project.path,
-            slirp,
+            net,
             _proxy_helpers: proxy_helpers,
         },
     );

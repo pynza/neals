@@ -64,7 +64,7 @@ pub fn run_doctor() -> Result<ExitCode> {
         check_on_path("nix", &["--version"], true),
         check_devenv(),
         check_on_path("bwrap", &["--version"], true),
-        check_on_path("slirp4netns", &["--version"], true),
+        check_on_path("pasta", &["--version"], true),
         check_on_path("nsenter", &["--version"], true),
         check_system_daemon(),
         check_http(),
@@ -310,7 +310,7 @@ fn check_host_loopback() -> Check {
     if daemon_allows_host_loopback() {
         Check::info(
             "host-loopback",
-            "allowed; guest can reach host 127.0.0.1 via 10.0.2.2",
+            "allowed; guest reaches host 127.0.0.1 via 169.254.1.2 (pasta < 2024-08: the default gateway)",
         )
     } else {
         Check::info("host-loopback", "disabled (default); see docs/services.md")

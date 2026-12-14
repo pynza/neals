@@ -58,7 +58,7 @@
             ]
             ++ pkgs.lib.optionals pkgs.stdenv.isLinux [
               pkgs.bubblewrap
-              pkgs.slirp4netns
+              pkgs.passt
             ];
           };
         }

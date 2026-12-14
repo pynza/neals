@@ -28,7 +28,7 @@ Register devenv projects, run them under nealsd in per-project network
 namespaces, reverse-proxy HTTP services (built in), and attach to logs or a
 project shell.
 
-Requires bubblewrap and slirp4netns. See neals(1) and
+Requires bubblewrap and pasta (passt). See neals(1) and
 contrib/systemd/README.md for system (portless :80) install.
 ";
 

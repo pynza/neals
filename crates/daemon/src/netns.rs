@@ -13,13 +13,26 @@ use std::time::Duration;
 use tokio::process::{Child, Command};
 use tokio::time::sleep;
 
-const SLIRP_RESOLV_CONF: &str = "nameserver 10.0.2.3\n";
+/// Guest-side resolver address; pasta forwards DNS sent here to the host's resolver.
+pub const GUEST_DNS_ADDR: &str = "169.254.1.1";
+/// Guest-side address of the host loopback with `NEALS_ALLOW_HOST_LOOPBACK=1`
+/// (pasta with `--map-host-loopback`; older pasta maps the default gateway instead).
+pub const GUEST_HOST_LOOPBACK_ADDR: &str = "169.254.1.2";
+const NETWORK_READY_TIMEOUT: Duration = Duration::from_secs(3);
+/// Created by nealsd in the project runtime dir once pasta is up; the guest waits for it.
+const NETWORK_READY_FILE: &str = ".network-ready";
+/// How long the guest waits for the network before running the command anyway.
+const GUEST_NETWORK_WAIT_STEPS: u32 = 200; // x 0.05s = 10s
+
+pub fn network_ready_file(runtime_proj: &Path) -> PathBuf {
+    runtime_proj.join(NETWORK_READY_FILE)
+}
 pub const PROXY_MODE_ARG: &str = "--netns-proxy";
 
 pub fn require_tools() -> Result<()> {
-    for bin in ["bwrap", "slirp4netns"] {
+    for (bin, package) in [("bwrap", "bubblewrap"), ("pasta", "passt")] {
         if which(bin).is_none() {
-            bail!("nealsd requires `{bin}` on PATH (install bubblewrap / slirp4netns)");
+            bail!("nealsd requires `{bin}` on PATH (install the `{package}` package)");
         }
     }
     if !userns_works() {
@@ -42,7 +55,7 @@ fn which(bin: &str) -> Option<PathBuf> {
 
 pub fn write_resolv_conf(dir: &Path) -> Result<PathBuf> {
     let path = dir.join("resolv.conf");
-    std::fs::write(&path, SLIRP_RESOLV_CONF)
+    std::fs::write(&path, format!("nameserver {GUEST_DNS_ADDR}\n"))
         .with_context(|| format!("failed to write {}", path.display()))?;
     Ok(path)
 }
@@ -54,10 +67,18 @@ pub fn bwrap_command(
     runtime_neals: &Path,
     resolv_conf: &Path,
     hosts_file: &Path,
+    network_ready: &Path,
 ) -> Command {
     let uid = nix::unistd::getuid();
     let gid = nix::unistd::getgid();
-    let mut shell = String::from("ip link set lo up 2>/dev/null || true; exec ");
+    // The netns exists as soon as bwrap starts, but pasta attaches to it only afterwards:
+    // hold the command until nealsd signals the network is up, so early DNS/HTTP calls work.
+    let mut shell = format!(
+        "ip link set lo up 2>/dev/null || true; \
+         i=0; while [ ! -e {ready} ] && [ $i -lt {GUEST_NETWORK_WAIT_STEPS} ]; do sleep 0.05; i=$((i+1)); done; \
+         exec ",
+        ready = neals_common::shell_quote(&network_ready.to_string_lossy()),
+    );
     shell.push_str(&neals_common::shell_quote(program));
     for a in args {
         shell.push(' ');
@@ -179,11 +200,12 @@ fn clear_caps_for_userns() -> std::io::Result<()> {
     Ok(())
 }
 
-pub struct SlirpHandle {
+/// The project's outbound network: a `pasta` process attached to the project netns.
+pub struct NetHandle {
     child: Child,
 }
 
-impl SlirpHandle {
+impl NetHandle {
     pub async fn stop(&self) {
         if let Some(pid) = self.child.id() {
             let _ = Command::new("kill")
@@ -194,27 +216,120 @@ impl SlirpHandle {
     }
 }
 
-pub async fn start_slirp(netns_pid: u32) -> Result<SlirpHandle> {
-    let mut cmd = Command::new("slirp4netns");
-    cmd.arg("--configure").arg("--mtu=65520");
-    if !neals_common::allow_host_loopback() {
-        cmd.arg("--disable-host-loopback");
+/// `pasta` arguments for the netns of `netns_pid`. Port forwarding is off in every direction:
+/// host -> guest traffic goes through nealsd's own `127.53.x.y` forwarders.
+pub fn pasta_args(
+    netns_pid: u32,
+    allow_host_loopback: bool,
+    has_map_host_loopback: bool,
+) -> Vec<String> {
+    let mut args: Vec<String> = [
+        "--foreground",
+        "--quiet",
+        "--config-net",
+        "--tcp-ports",
+        "none",
+        "--udp-ports",
+        "none",
+        "--tcp-ns",
+        "none",
+        "--udp-ns",
+        "none",
+        "--dns-forward",
+        GUEST_DNS_ADDR,
+    ]
+    .map(String::from)
+    .to_vec();
+    match (allow_host_loopback, has_map_host_loopback) {
+        (true, true) => args.extend([
+            "--map-host-loopback".into(),
+            GUEST_HOST_LOOPBACK_ADDR.into(),
+        ]),
+        // Older pasta: the default gateway address maps to the host loopback.
+        (true, false) => {}
+        (false, _) => args.push("--no-map-gw".into()),
     }
-    let mut child = cmd
-        .arg(netns_pid.to_string())
-        .arg("tap0")
+    args.push(netns_pid.to_string());
+    args
+}
+
+/// `--map-host-loopback` arrived in pasta 2024-08; Ubuntu 24.04 ships an older one.
+async fn pasta_has_map_host_loopback() -> bool {
+    static CACHE: tokio::sync::OnceCell<bool> = tokio::sync::OnceCell::const_new();
+    *CACHE
+        .get_or_init(|| async {
+            Command::new("pasta")
+                .arg("--help")
+                .stdin(Stdio::null())
+                .output()
+                .await
+                .map(|o| {
+                    let text = [o.stdout, o.stderr].concat();
+                    String::from_utf8_lossy(&text).contains("--map-host-loopback")
+                })
+                .unwrap_or(false)
+        })
+        .await
+}
+
+/// Starts pasta for the project netns and waits until it has configured a default route.
+/// pasta's own messages go to `log`.
+pub async fn start_network(netns_pid: u32, log: &Path) -> Result<NetHandle> {
+    let allow = neals_common::allow_host_loopback();
+    let has_map = pasta_has_map_host_loopback().await;
+    if allow && !has_map {
+        eprintln!(
+            "nealsd: pasta has no --map-host-loopback (older than 2024-08); \
+             guests reach the host loopback via their default gateway address"
+        );
+    }
+    let log_out = neals_common::open_log(log)?;
+    let log_err = log_out.try_clone()?;
+    let mut child = Command::new("pasta")
+        .args(pasta_args(netns_pid, allow, has_map))
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stdout(Stdio::from(log_out))
+        .stderr(Stdio::from(log_err))
         .kill_on_drop(true)
         .spawn()
-        .context("spawn slirp4netns")?;
+        .context("spawn pasta")?;
 
-    sleep(Duration::from_millis(200)).await;
-    if let Ok(Some(status)) = child.try_wait() {
-        bail!("slirp4netns exited early ({status})");
+    let deadline = tokio::time::Instant::now() + NETWORK_READY_TIMEOUT;
+    loop {
+        if let Ok(Some(status)) = child.try_wait() {
+            bail!("pasta exited early ({status})");
+        }
+        if netns_has_default_route(netns_pid) {
+            break;
+        }
+        if tokio::time::Instant::now() >= deadline {
+            // No default route on the host (offline): the namespace stays usable locally.
+            eprintln!("nealsd: no default route in netns of pid {netns_pid} after pasta setup");
+            break;
+        }
+        sleep(Duration::from_millis(20)).await;
     }
-    Ok(SlirpHandle { child })
+    Ok(NetHandle { child })
+}
+
+fn netns_has_default_route(netns_pid: u32) -> bool {
+    let v4 = std::fs::read_to_string(format!("/proc/{netns_pid}/net/route")).unwrap_or_default();
+    let v6 =
+        std::fs::read_to_string(format!("/proc/{netns_pid}/net/ipv6_route")).unwrap_or_default();
+    has_default_route(&v4, &v6)
+}
+
+/// Parses `/proc/<pid>/net/route` and `/proc/<pid>/net/ipv6_route` for a non-loopback default.
+fn has_default_route(v4: &str, v6: &str) -> bool {
+    let v4_default = v4.lines().skip(1).any(|line| {
+        let f: Vec<&str> = line.split_whitespace().collect();
+        f.len() > 1 && f[0] != "lo" && f[1] == "00000000"
+    });
+    let v6_default = v6.lines().any(|line| {
+        let f: Vec<&str> = line.split_whitespace().collect();
+        f.len() == 10 && f[0].bytes().all(|b| b == b'0') && f[1] == "00" && f[9] != "lo"
+    });
+    v4_default || v6_default
 }
 
 pub fn find_nealsd_exe() -> Result<PathBuf> {
@@ -382,6 +497,55 @@ mod tests {
     use super::*;
 
     #[test]
+    fn pasta_args_disable_forwarding_and_pick_loopback_mode() {
+        let off = pasta_args(42, false, true);
+        for pair in [
+            ["--tcp-ports", "none"],
+            ["--udp-ports", "none"],
+            ["--tcp-ns", "none"],
+            ["--udp-ns", "none"],
+            ["--dns-forward", GUEST_DNS_ADDR],
+        ] {
+            assert!(
+                off.windows(2).any(|w| w == pair),
+                "{pair:?} missing: {off:?}"
+            );
+        }
+        assert!(off.contains(&"--no-map-gw".to_string()));
+        assert_eq!(off.last().unwrap(), "42");
+
+        let on = pasta_args(42, true, true);
+        assert!(on
+            .windows(2)
+            .any(|w| w == ["--map-host-loopback", GUEST_HOST_LOOPBACK_ADDR]));
+        assert!(!on.contains(&"--no-map-gw".to_string()));
+
+        let on_old = pasta_args(42, true, false);
+        assert!(!on_old
+            .iter()
+            .any(|a| a == "--no-map-gw" || a == "--map-host-loopback"));
+    }
+
+    #[test]
+    fn default_route_detection() {
+        let v4_hdr =
+            "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\tMTU\tWindow\tIRTT\n";
+        let v4_default =
+            format!("{v4_hdr}wlp0s20f3\t00000000\tFE01A8C0\t0003\t0\t0\t600\t00000000\t0\t0\t0\n");
+        let v4_subnet =
+            format!("{v4_hdr}wlp0s20f3\t0001A8C0\t00000000\t0001\t0\t0\t600\t00FFFFFF\t0\t0\t0\n");
+        let zeros = "00000000000000000000000000000000";
+        let v6_default = format!("{zeros} 00 {zeros} 00 fe800000000000000000000000000001 00000258 00000001 00000000 00000003 wlp0s20f3\n");
+        let v6_lo_only =
+            format!("{zeros} 00 {zeros} 00 {zeros} ffffffff 00000001 00000000 00200200 lo\n");
+        assert!(has_default_route(&v4_default, ""));
+        assert!(!has_default_route(&v4_subnet, ""));
+        assert!(has_default_route(v4_hdr, &v6_default));
+        assert!(!has_default_route(v4_hdr, &v6_lo_only));
+        assert!(!has_default_route("", ""));
+    }
+
+    #[test]
     fn nealsd_near_finds_binary_from_cargo_test_layouts() {
         let root = std::env::temp_dir().join(format!("nealsd-near-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -413,6 +577,7 @@ mod tests {
             Path::new("/run/neals"),
             resolv,
             hosts,
+            Path::new("/run/neals/demo/.network-ready"),
         );
         let argv: Vec<String> = cmd
             .as_std()
@@ -434,6 +599,11 @@ mod tests {
             .position(|w| w[0] == "--ro-bind" && w[1] == hosts.to_string_lossy())
             .expect("bwrap should bind the generated hosts file");
         assert!(hosts_bind > tmpfs, "hosts bound before the tmpfs: {argv:?}");
+        let shell = argv.last().unwrap();
+        assert!(
+            shell.contains("/run/neals/demo/.network-ready") && shell.ends_with("exec true"),
+            "guest should wait for the network before exec: {shell}"
+        );
 
         let uid = nix::unistd::getuid();
         let session = format!("/run/user/{uid}");

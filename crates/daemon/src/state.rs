@@ -1,5 +1,5 @@
 use crate::hosts;
-use crate::netns::SlirpHandle;
+use crate::netns::NetHandle;
 use crate::ports::LoopbackLeases;
 use crate::proxy::HttpProxy;
 use neals_common::{service_host_name, ProjectRuntime, Registry, ServiceRuntime};
@@ -119,7 +119,7 @@ pub struct RunningProject {
     pub started_at: Instant,
     pub bound: Vec<BoundRoute>,
     pub project_path: PathBuf,
-    pub slirp: SlirpHandle,
+    pub net: NetHandle,
     pub _proxy_helpers: Vec<Child>,
 }
 
@@ -197,7 +197,7 @@ impl AppState {
         if let Ok(runtime) = crate::paths::project_runtime_dir(&running.name) {
             sweep_project_processes(&runtime).await;
         }
-        running.slirp.stop().await;
+        running.net.stop().await;
         for route in &running.bound {
             if let Some(ip) = route.host_ip() {
                 self.leases.release(ip);

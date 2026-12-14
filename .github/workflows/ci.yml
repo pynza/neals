@@ -25,7 +25,7 @@ jobs:
       - name: Install runtime tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq bubblewrap slirp4netns
+          sudo apt-get install -y -qq bubblewrap passt
           # Ubuntu 24.04 blocks unprivileged user namespaces; bwrap needs them.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 

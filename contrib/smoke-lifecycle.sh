@@ -118,6 +118,12 @@ echo "==> nsenter (same flags as bash/exec)"
 nsenter --user --net --mount --preserve-credentials -t "$NETNS_PID" -- true
 
 echo "==> /run writable in guest mount ns (devenv needs /run/devenv-*)"
+# UP_CMD starts once the guest sees the network-ready marker, shortly after `up` returns.
+for _ in $(seq 1 100); do
+  nsenter --user --net --mount --preserve-credentials -t "$NETNS_PID" -- \
+    test -d /run/devenv-smoke-boot && break
+  sleep 0.05
+done
 nsenter --user --net --mount --preserve-credentials -t "$NETNS_PID" -- \
   test -d /run/devenv-smoke-boot
 nsenter --user --net --mount --preserve-credentials -t "$NETNS_PID" -- \

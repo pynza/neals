@@ -13,7 +13,7 @@ and a project shell in the same namespace.
 
 ## Install
 
-Linux + systemd. Needs `bwrap`, `slirp4netns`, [nix](https://nixos.org),
+Linux + systemd. Needs `bwrap`, `pasta` (passt), [nix](https://nixos.org),
 and [devenv](https://devenv.sh) ≥ 2 on `PATH`. Tested-with versions: [docs/install.md](docs/install.md#requirements).
 
 From [GitHub Releases](https://github.com/pynza/neals/releases):

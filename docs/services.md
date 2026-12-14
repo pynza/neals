@@ -62,9 +62,14 @@ so inside the shell the guest ports, short DNS names, and `/run` apply.
 
 ## Guest → host loopback
 
-By default `slirp4netns` runs with `--disable-host-loopback`: processes inside
-a project **cannot** reach the host’s `127.0.0.1` via the slirp gateway
-(`10.0.2.2`). That keeps host-only listeners (local DBs, IDE debug ports,
+Each project's outbound network is a [`pasta`](https://passt.top) process
+attached to its namespace: the guest sees the host's addresses and routes (so
+VPNs, IPv6 and corporate DNS behave as on the host) and resolves names through
+`169.254.1.1`, which pasta forwards to the host resolver. pasta does no port
+forwarding of its own; host → guest traffic goes through `127.53.x.y`.
+
+By default pasta runs with `--no-map-gw`: processes inside a project
+**cannot** reach the host’s `127.0.0.1`. That keeps host-only listeners (local DBs, IDE debug ports,
 agents) unreachable from the guest.
 
 Neals itself does not need that path (traffic is host → guest via `127.53`
@@ -83,15 +88,17 @@ Environment=NEALS_ALLOW_HOST_LOOPBACK=1
 
 ```bash
 sudo systemctl restart "nealsd@$USER"
-# recreate project netns so slirp picks it up
+# recreate the project netns so pasta picks it up
 neals down <project> && neals up <project>
 ```
 
 For an ad-hoc daemon, export `NEALS_ALLOW_HOST_LOOPBACK=1` before starting
 `nealsd`. Truthy values: `1`, `true`, `yes`, `on`.
 
-With the flag set, guests can use `10.0.2.2` as “the host” (same idea as
-Docker’s `host.docker.internal`). `neals doctor` reports whether the running
+With the flag set, guests can use `169.254.1.2` as “the host” (same idea as
+Docker’s `host.docker.internal`). pasta older than 2024-08 (e.g. Ubuntu 24.04's
+`passt`) has no `--map-host-loopback`: there the host is reached through the
+guest's **default gateway address** instead, and nealsd logs a note. `neals doctor` reports whether the running
 daemon allows it.
 
 ## HTTP modes

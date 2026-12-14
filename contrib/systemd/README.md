@@ -13,7 +13,7 @@ Host DNS uses a **fixed** path (`/run/neals/hosts`) so it works on any home
 layout (`/home`, `/var/home`, …) without per-user path templates.
 
 Each project runs in a bubblewrap network namespace; `nealsd` needs `bwrap` and
-`slirp4netns` on `PATH` (deb/rpm Depends, or install manually).
+`pasta` (package `passt`) on `PATH` (deb/rpm Depends, or install manually).
 
 ## Packaged install
 
@@ -24,7 +24,7 @@ enables `nealsd@$USER` and `neals-hosts-sync.path`. See
 
 ## Manual install
 
-1. Install `bubblewrap` and `slirp4netns` from your distro.
+1. Install `bubblewrap` and `passt` from your distro.
 2. Install `neals` and `nealsd` somewhere on `PATH` (e.g. `~/.local/bin` or `/usr/local/bin`).
 3. Copy units to `/etc/systemd/system/`:
    - `nealsd@.service`
@@ -61,7 +61,8 @@ running, picking up the new binary in place; only first installs enable units,
 so an explicit `systemctl disable` is respected.
 
 Guest → host loopback (IDE debuggers, callbacks to host `127.0.0.1`) is
-**off** by default. To allow `10.0.2.2` from inside a project:
+**off** by default. To let a project reach it at `169.254.1.2`
+(pasta < 2024-08: the default gateway address):
 
 ```ini
 [Service]

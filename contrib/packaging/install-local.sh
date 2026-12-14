@@ -59,7 +59,7 @@ if [[ "$exit_dpkg" -ne 0 ]]; then
     sudo --preserve-env=NEALS_DEB_SETUP,NEALS_PKG_SETUP,DEBIAN_FRONTEND \
       apt-get install -f -y
   else
-    echo "error: dpkg -i failed; install bubblewrap + slirp4netns and retry" >&2
+    echo "error: dpkg -i failed; install bubblewrap + passt and retry" >&2
     exit "$exit_dpkg"
   fi
 fi

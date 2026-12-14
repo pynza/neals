@@ -17,11 +17,23 @@ any incompatible change between `neals` and `nealsd`.
   upstream gets a `502` naming the target.
 - `NEALS_CADDY_HTTP_ADDR` is renamed to `NEALS_HTTP_ADDR` (`-` disables the
   proxy). `neals doctor` checks the built-in proxy instead of a `caddy` binary.
+- **pasta replaces slirp4netns** for project outbound networking (deb/rpm now
+  depend on `passt`). Guests get the host's addresses and routes (IPv6, VPNs and
+  corporate DNS work as on the host), faster transfers, and resolve through
+  `169.254.1.1`. With `NEALS_ALLOW_HOST_LOOPBACK=1` the host loopback is at
+  `169.254.1.2` (was `10.0.2.2`; pasta < 2024-08: the default gateway address).
+
+### Fixed
+
+- The project command no longer starts before its network is up: the guest waits
+  (up to 10 s) for nealsd to attach pasta, so DNS/HTTP calls made right at
+  startup no longer fail.
 
 ### Removed
 
 - The `caddy` runtime dependency (deb/rpm `Recommends`, flake dev shell, CI),
   `NEALS_CADDY_CMD`, and `~/.local/state/neals/caddy.{json,log}`.
+- The `slirp4netns` dependency.
 
 ### Fixed
 

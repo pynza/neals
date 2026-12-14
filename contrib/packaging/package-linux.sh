@@ -225,12 +225,12 @@ Priority: optional
 Architecture: ${ARCH_DEB}
 Maintainer: Neals contributors <noreply@users.noreply.github.com>
 Installed-Size: ${INSTALLED_SIZE}
-Depends: libc6, bubblewrap, slirp4netns
+Depends: libc6, bubblewrap, passt
 Recommends: bash-completion
 Homepage: https://github.com/pynza/neals
 Description: Local devenv project orchestrator
  Neals registers devenv projects, runs each in a network namespace via
- bubblewrap/slirp4netns, allocates host loopback ports, and reverse-proxies
+ bubblewrap/pasta, allocates host loopback ports, and reverse-proxies
  {service}.{project}.localhost with its built-in http proxy.
  On install (sudo apt install ./neals_*.deb / dnf install ./neals-*.rpm),
  optionally enables nealsd@\$SUDO_USER and shell completion.
@@ -261,7 +261,7 @@ maintainer: Neals contributors <noreply@users.noreply.github.com>
 description: |
   Local devenv project orchestrator.
   Registers devenv projects, runs each in a network namespace via
-  bubblewrap/slirp4netns, allocates host loopback ports, and reverse-proxies
+  bubblewrap/pasta, allocates host loopback ports, and reverse-proxies
   {service}.{project}.localhost with its built-in http proxy.
   On install, optionally enables nealsd@\$SUDO_USER and shell completion.
 homepage: https://github.com/pynza/neals
@@ -269,7 +269,7 @@ license: MIT
 depends:
   - glibc
   - bubblewrap
-  - slirp4netns
+  - passt
 recommends:
   - bash-completion
 contents:

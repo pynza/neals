@@ -6,7 +6,9 @@
 
 - Linux with systemd; unprivileged user namespaces enabled
 - [`bubblewrap`](https://github.com/containers/bubblewrap) (`bwrap`)
-- [`slirp4netns`](https://github.com/rootless-containers/slirp4netns)
+- [`pasta`](https://passt.top) (package `passt`). Any version works; `--map-host-loopback`
+  (pasta 2024-08+) gives the fixed `169.254.1.2` host address, see
+  [services](services.md#guest--host-loopback)
 
 **Needs on PATH** (not shipped by the package):
 
@@ -20,7 +22,7 @@ check with `neals doctor` if something breaks):
 |---------|---------|
 | devenv | 2.3.0 |
 | bubblewrap | 0.9.0 |
-| slirp4netns | 1.2.1 |
+| passt (pasta) | 2024-02-20 (Ubuntu 24.04), 2026-07-16 |
 | nix | 2.35.1 |
 
 ## Plug and play (deb / rpm)
@@ -36,7 +38,7 @@ sudo dnf install ./neals-*-1.x86_64.rpm       # or *.aarch64.rpm
 ```
 
 `dpkg -i` / `rpm -i` also work; if Depends are missing, run
-`sudo apt-get install -f` (or install `bubblewrap` + `slirp4netns` by hand).
+`sudo apt-get install -f` (or install `bubblewrap` + `passt` by hand).
 
 Post-install asks `[Y/n]` to enable `nealsd@$SUDO_USER` (HTTP proxy on `:80`,
 portless `http://{service}.{project}.localhost/`), `neals-hosts-sync.path`
@@ -77,7 +79,7 @@ pkill nealsd   # auto-starts on next use
 
 ```bash
 # Distro deps (Arch example):
-sudo pacman -S bubblewrap slirp4netns
+sudo pacman -S bubblewrap passt
 
 # From a release .tar.gz / .zip, or after cargo build --release:
 install -m755 neals nealsd ~/.local/bin/
