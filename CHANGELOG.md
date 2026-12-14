@@ -4,7 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versioning: [SemVer](https://semver.org/). The IPC protocol version is bumped on
 any incompatible change between `neals` and `nealsd`.
 
-## [Unreleased]
+## [2.0.0] - 2026-12-14
 
 ### Changed
 
@@ -28,18 +28,15 @@ any incompatible change between `neals` and `nealsd`.
 - The project command no longer starts before its network is up: the guest waits
   (up to 10 s) for nealsd to attach pasta, so DNS/HTTP calls made right at
   startup no longer fail.
+- `neals up` no longer wraps `devenv` with host `stdbuf`. That preload
+  (`libstdbuf.so` from the distro) broke Nix-linked tools built against an
+  older glibc (e.g. Node 14: `GLIBC_2.38 not found`).
 
 ### Removed
 
 - The `caddy` runtime dependency (deb/rpm `Recommends`, flake dev shell, CI),
   `NEALS_CADDY_CMD`, and `~/.local/state/neals/caddy.{json,log}`.
 - The `slirp4netns` dependency.
-
-### Fixed
-
-- `neals up` no longer wraps `devenv` with host `stdbuf`. That preload
-  (`libstdbuf.so` from the distro) broke Nix-linked tools built against an
-  older glibc (e.g. Node 14: `GLIBC_2.38 not found`).
 
 ## [1.0.1] - 2026-11-19
 

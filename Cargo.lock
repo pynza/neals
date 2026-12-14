@@ -411,7 +411,7 @@ dependencies = [
 
 [[package]]
 name = "neals"
-version = "1.0.1"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -425,7 +425,7 @@ dependencies = [
 
 [[package]]
 name = "neals-common"
-version = "1.0.1"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "rnix",
@@ -435,7 +435,7 @@ dependencies = [
 
 [[package]]
 name = "nealsd"
-version = "1.0.1"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "bytes",
