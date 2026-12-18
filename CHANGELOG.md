@@ -4,7 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versioning: [SemVer](https://semver.org/). The IPC protocol version is bumped on
 any incompatible change between `neals` and `nealsd`.
 
-## [Unreleased]
+## [2.0.1] - 2026-12-18
 
 ### Added
 
@@ -13,10 +13,13 @@ any incompatible change between `neals` and `nealsd`.
   `↻ worker crashed, restarting`, `✖ worker failed after 5 restarts`.
   `neals status` gains a Status column (`✔ ready`, `✖ failed (5 restarts)`);
   a service is matched to its devenv process by name or by port (`db (mysql)`),
-  other processes get their own row.
+  other processes get their own row. Missing values read `<none>`, a process
+  manager that does not answer yet `<unknown>` (new optional `guest_port`
+  field in the IPC service entries).
 - Guests reach the host loopback as `host.neals.internal` when
-  `NEALS_ALLOW_HOST_LOOPBACK=1` (e.g. `xdebug.client_host`), whatever the
-  pasta version or host network.
+  `NEALS_ALLOW_HOST_LOOPBACK=1` (e.g. `xdebug.client_host`), with any pasta
+  version. With pasta older than 2024-08 the address is fixed when the project
+  starts: after switching host network, restart the project.
 - When a project exits on its own, the follow view says so with the exit
   status and `neals up` / `logs -f` exit 1. `neals status` lists it until the
   next `up`/`down` (new optional `exited` field in the IPC `Status` reply).
