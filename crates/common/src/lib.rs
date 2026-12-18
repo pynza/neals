@@ -40,6 +40,8 @@ pub fn env_flag(name: &str) -> bool {
     }
 }
 
+pub const HOST_LOOPBACK_NAME: &str = "host.neals.internal";
+
 pub fn allow_host_loopback() -> bool {
     env_flag(ALLOW_HOST_LOOPBACK_ENV)
 }

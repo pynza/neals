@@ -114,7 +114,8 @@ async fn up_project(name: &str, state: &Arc<Mutex<AppState>>) -> Result<(), Stri
         .filter(|r| r.guest_tcp_port().is_some())
         .map(|r| r.service.clone())
         .collect();
-    let hosts_file = match crate::hosts::write_guest_hosts(&runtime_proj, name, &tcp_services) {
+    let hosts_file = match crate::hosts::write_guest_hosts(&runtime_proj, name, &tcp_services, None)
+    {
         Ok(p) => p,
         Err(e) => {
             let mut state = state.lock().await;
@@ -218,6 +219,16 @@ async fn up_project(name: &str, state: &Arc<Mutex<AppState>>) -> Result<(), Stri
             });
         }
     };
+    if net.host_loopback.is_some() {
+        if let Err(e) =
+            crate::hosts::write_guest_hosts(&runtime_proj, name, &tcp_services, net.host_loopback)
+        {
+            eprintln!(
+                "nealsd: {name}: {e:#} (no {})",
+                neals_common::HOST_LOOPBACK_NAME
+            );
+        }
+    }
     if let Err(e) = std::fs::write(&network_ready, b"") {
         eprintln!(
             "nealsd: {}: {e} (guest waits 10s for the network)",

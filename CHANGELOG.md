@@ -14,6 +14,9 @@ any incompatible change between `neals` and `nealsd`.
   `neals status` gains a Status column (`✔ ready`, `✖ failed (5 restarts)`);
   a service is matched to its devenv process by name or by port (`db (mysql)`),
   other processes get their own row.
+- Guests reach the host loopback as `host.neals.internal` when
+  `NEALS_ALLOW_HOST_LOOPBACK=1` (e.g. `xdebug.client_host`), whatever the
+  pasta version or host network.
 - When a project exits on its own, the follow view says so with the exit
   status and `neals up` / `logs -f` exit 1. `neals status` lists it until the
   next `up`/`down` (new optional `exited` field in the IPC `Status` reply).

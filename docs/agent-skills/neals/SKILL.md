@@ -95,7 +95,8 @@ Global: `-y` / `--yes` skips confirmations.
 
 `NEALS_SOCKET`, `NEALS_HTTP_ADDR` override IPC / HTTP listen (`-` disables the proxy).
 `NEALS_ALLOW_HOST_LOOPBACK=1` on **nealsd** lets guests reach host `127.0.0.1`
-via `169.254.1.2` (off by default; IDE debuggers; pasta < 2024-08: the default gateway).
+as `host.neals.internal` (off by default; IDE debuggers, e.g.
+`xdebug.client_host=host.neals.internal`). Do not hardcode IPs such as `10.0.2.2`.
 
 ## Agent guidance
 

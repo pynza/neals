@@ -4,6 +4,7 @@ use nix::libc;
 use nix::sched::{setns, CloneFlags};
 use std::fs::File;
 use std::io::ErrorKind;
+use std::net::Ipv4Addr;
 use std::net::{Shutdown, SocketAddr};
 use std::os::fd::{AsFd, FromRawFd, OwnedFd};
 use std::os::unix::process::CommandExt as _;
@@ -203,6 +204,7 @@ fn clear_caps_for_userns() -> std::io::Result<()> {
 /// The project's outbound network: a `pasta` process attached to the project netns.
 pub struct NetHandle {
     child: Child,
+    pub host_loopback: Option<Ipv4Addr>,
 }
 
 impl NetHandle {
@@ -309,7 +311,31 @@ pub async fn start_network(netns_pid: u32, log: &Path) -> Result<NetHandle> {
         }
         sleep(Duration::from_millis(20)).await;
     }
-    Ok(NetHandle { child })
+    let host_loopback = match (allow, has_map) {
+        (false, _) => None,
+        (true, true) => GUEST_HOST_LOOPBACK_ADDR.parse().ok(),
+        (true, false) => netns_default_gateway(netns_pid),
+    };
+    Ok(NetHandle {
+        child,
+        host_loopback,
+    })
+}
+
+fn netns_default_gateway(netns_pid: u32) -> Option<Ipv4Addr> {
+    default_gateway(&std::fs::read_to_string(format!("/proc/{netns_pid}/net/route")).ok()?)
+}
+
+/// `/proc/<pid>/net/route` stores the gateway as little-endian hex.
+fn default_gateway(route: &str) -> Option<Ipv4Addr> {
+    route.lines().skip(1).find_map(|line| {
+        let f: Vec<&str> = line.split_whitespace().collect();
+        if f.len() < 3 || f[0] == "lo" || f[1] != "00000000" {
+            return None;
+        }
+        let raw = u32::from_str_radix(f[2], 16).ok().filter(|&g| g != 0)?;
+        Some(Ipv4Addr::from(raw.to_le_bytes()))
+    })
 }
 
 fn netns_has_default_route(netns_pid: u32) -> bool {
@@ -495,6 +521,16 @@ pub fn userns_works() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_gateway_parses_little_endian_hex() {
+        let route = "Iface\tDestination\tGateway \tFlags\n\
+                     lo\t00000000\t0101A8C0\t0003\n\
+                     wlp0s20f3\t0001A8C0\t00000000\t0001\n\
+                     wlp0s20f3\t00000000\t0101A8C0\t0003\n";
+        assert_eq!(default_gateway(route), Some(Ipv4Addr::new(192, 168, 1, 1)));
+        assert_eq!(default_gateway("Iface\tDestination\tGateway\n"), None);
+    }
 
     #[test]
     fn pasta_args_disable_forwarding_and_pick_loopback_mode() {

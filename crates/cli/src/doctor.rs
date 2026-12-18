@@ -3,8 +3,8 @@ use crate::style;
 use anyhow::Result;
 use neals_common::{
     allow_host_loopback, config_dir, ensure_dir, runtime_dir, state_dir, state_hosts_path,
-    system_hosts_path, ALLOW_HOST_LOOPBACK_ENV, BEGIN_MARKER, SYSTEM_DAEMON_SOCKET,
-    SYSTEM_HOSTS_MIRROR,
+    system_hosts_path, ALLOW_HOST_LOOPBACK_ENV, BEGIN_MARKER, HOST_LOOPBACK_NAME,
+    SYSTEM_DAEMON_SOCKET, SYSTEM_HOSTS_MIRROR,
 };
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -310,7 +310,7 @@ fn check_host_loopback() -> Check {
     if daemon_allows_host_loopback() {
         Check::info(
             "host-loopback",
-            "allowed; guest reaches host 127.0.0.1 via 169.254.1.2 (pasta < 2024-08: the default gateway)",
+            format!("allowed as `{HOST_LOOPBACK_NAME}`"),
         )
     } else {
         Check::info("host-loopback", "disabled (default); see docs/services.md")

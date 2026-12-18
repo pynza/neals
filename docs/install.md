@@ -6,8 +6,8 @@
 
 - Linux with systemd; unprivileged user namespaces enabled
 - [`bubblewrap`](https://github.com/containers/bubblewrap) (`bwrap`)
-- [`pasta`](https://passt.top) (package `passt`). Any version works; `--map-host-loopback`
-  (pasta 2024-08+) gives the fixed `169.254.1.2` host address, see
+- [`pasta`](https://passt.top) (package `passt`). Any version works; guests reach the
+  host loopback as `host.neals.internal` either way, see
   [services](services.md#guest--host-loopback)
 
 **Needs on PATH** (not shipped by the package):

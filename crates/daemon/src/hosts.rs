@@ -2,23 +2,35 @@ use crate::state::{BoundRoute, BoundTarget};
 use anyhow::{Context, Result};
 use neals_common::{
     apply_hosts_file, mirror_system_hosts_fragment, render_host_block, service_host_name,
-    state_hosts_path, system_hosts_path,
+    state_hosts_path, system_hosts_path, HOST_LOOPBACK_NAME,
 };
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
-pub fn guest_hosts_body(project: &str, services: &[String]) -> String {
+pub fn guest_hosts_body(
+    project: &str,
+    services: &[String],
+    host_loopback: Option<Ipv4Addr>,
+) -> String {
     let mut body = String::from("127.0.0.1 localhost\n::1 localhost\n");
     for service in services {
         let long = service_host_name(project, service);
         body.push_str(&format!("127.0.0.1 {service} {long}\n"));
     }
+    if let Some(addr) = host_loopback {
+        body.push_str(&format!("{addr} {HOST_LOOPBACK_NAME}\n"));
+    }
     body
 }
 
-pub fn write_guest_hosts(dir: &Path, project: &str, services: &[String]) -> Result<PathBuf> {
+pub fn write_guest_hosts(
+    dir: &Path,
+    project: &str,
+    services: &[String],
+    host_loopback: Option<Ipv4Addr>,
+) -> Result<PathBuf> {
     let path = dir.join("hosts");
-    std::fs::write(&path, guest_hosts_body(project, services))
+    std::fs::write(&path, guest_hosts_body(project, services, host_loopback))
         .with_context(|| format!("failed to write {}", path.display()))?;
     Ok(path)
 }
@@ -72,10 +84,17 @@ mod tests {
 
     #[test]
     fn guest_hosts_lists_short_and_long() {
-        let body = guest_hosts_body("demo", &["db".into(), "mailpit".into()]);
+        let body = guest_hosts_body("demo", &["db".into(), "mailpit".into()], None);
         assert!(body.contains("127.0.0.1 db demo_db\n"));
         assert!(body.contains("127.0.0.1 mailpit demo_mailpit\n"));
         assert!(body.contains("127.0.0.1 localhost\n"));
+        assert!(!body.contains("host.neals.internal"));
+    }
+
+    #[test]
+    fn guest_hosts_names_the_host_loopback() {
+        let body = guest_hosts_body("demo", &[], Some(Ipv4Addr::new(169, 254, 1, 2)));
+        assert!(body.contains("169.254.1.2 host.neals.internal\n"));
     }
 
     #[test]

@@ -95,10 +95,20 @@ neals down <project> && neals up <project>
 For an ad-hoc daemon, export `NEALS_ALLOW_HOST_LOOPBACK=1` before starting
 `nealsd`. Truthy values: `1`, `true`, `yes`, `on`.
 
-With the flag set, guests can use `169.254.1.2` as “the host” (same idea as
-Docker’s `host.docker.internal`). pasta older than 2024-08 (e.g. Ubuntu 24.04's
-`passt`) has no `--map-host-loopback`: there the host is reached through the
-guest's **default gateway address** instead, and nealsd logs a note. `neals doctor` reports whether the running
+With the flag set, guests reach the host loopback as **`host.neals.internal`**
+(same idea as Docker’s `host.docker.internal`), e.g. for Xdebug:
+
+```nix
+languages.php.ini = ''
+  xdebug.client_host=host.neals.internal
+  xdebug.client_port=9003
+'';
+```
+
+The name resolves to `169.254.1.2`. pasta older than 2024-08 (e.g. Ubuntu
+24.04's `passt`) has no `--map-host-loopback`: there it resolves to the guest's
+**default gateway address** (the host's gateway when the project started),
+and nealsd logs a note. Without the flag the name is not defined. `neals doctor` reports whether the running
 daemon allows it.
 
 ## HTTP modes
