@@ -4,6 +4,30 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versioning: [SemVer](https://semver.org/). The IPC protocol version is bumped on
 any incompatible change between `neals` and `nealsd`.
 
+## [Unreleased]
+
+### Added
+
+- Explicit process status while following logs (`neals up`, `neals logs -f`),
+  read from the devenv ≥ 2 process manager: `✔ shop: 4 processes up`,
+  `↻ worker crashed, restarting`, `✖ worker failed after 5 restarts`.
+  `neals status` gains a Status column (`✔ ready`, `✖ failed (5 restarts)`);
+  a service is matched to its devenv process by name or by port (`db (mysql)`),
+  other processes get their own row.
+- When a project exits on its own, the follow view says so with the exit
+  status and `neals up` / `logs -f` exit 1. `neals status` lists it until the
+  next `up`/`down` (new optional `exited` field in the IPC `Status` reply).
+
+### Changed
+
+- devenv failure lines (`✖ …`, `restart rate limit exceeded`, Nix `error:`)
+  are shown in red and restart notices in yellow.
+
+### Fixed
+
+- Process output that devenv ≥ 2.4 echoes indented in its own log is no longer
+  printed twice while following.
+
 ## [2.0.0] - 2026-12-14
 
 ### Changed

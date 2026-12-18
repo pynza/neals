@@ -95,7 +95,7 @@ pub fn run_project_info(path: &Path) -> Result<ExitCode> {
 
 fn require_netns_pid(project: &str) -> Result<u32> {
     match with_daemon(Request::Status)? {
-        Response::Status { projects } => {
+        Response::Status { projects, .. } => {
             let Some(p) = projects.iter().find(|p| p.name == project) else {
                 bail!("project `{project}` is not running; start it with `neals up {project}`");
             };
@@ -204,7 +204,7 @@ fn project_session_alive(project: &str, netns_pid: u32) -> bool {
         return false;
     }
     match with_daemon(Request::Status) {
-        Ok(Response::Status { projects }) => projects.iter().any(|p| p.name == project),
+        Ok(Response::Status { projects, .. }) => projects.iter().any(|p| p.name == project),
         _ => true,
     }
 }

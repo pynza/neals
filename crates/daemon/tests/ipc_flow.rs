@@ -147,7 +147,7 @@ async fn ping_up_status_down() {
     );
 
     match roundtrip(&state, Request::Status).await {
-        Response::Status { projects } => {
+        Response::Status { projects, .. } => {
             assert_eq!(projects.len(), 1);
             assert_eq!(projects[0].name, "demo");
             assert!(projects[0].pid > 0);
@@ -213,7 +213,7 @@ async fn ping_up_status_down() {
     );
 
     match roundtrip(&state, Request::Status).await {
-        Response::Status { projects } => assert!(projects.is_empty()),
+        Response::Status { projects, .. } => assert!(projects.is_empty()),
         other => panic!("expected empty Status, got {other:?}"),
     }
 
@@ -322,7 +322,11 @@ async fn reconcile_clears_what_a_dead_daemon_left_behind() {
 async fn crashed_up_process_is_reaped_and_ports_released() {
     require_netns!();
     let _env = TestEnv::setup();
-    std::env::set_var("NEALS_UP_CMD", "sleep 0.2");
+    let script = unique_temp("crash-cmd").join("crash.sh");
+    std::fs::create_dir_all(script.parent().unwrap()).unwrap();
+    std::fs::write(&script, "#!/bin/sh\nsleep 0.2\nexit 7\n").unwrap();
+    std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    std::env::set_var("NEALS_UP_CMD", script.to_str().unwrap());
     let state = Arc::new(Mutex::new(AppState::default()));
 
     assert_eq!(
@@ -348,7 +352,12 @@ async fn crashed_up_process_is_reaped_and_ports_released() {
     }
 
     match roundtrip(&state, Request::Status).await {
-        Response::Status { projects } => assert!(projects.is_empty()),
+        Response::Status { projects, exited } => {
+            assert!(projects.is_empty());
+            assert_eq!(exited.len(), 1, "crash must be remembered: {exited:?}");
+            assert_eq!(exited[0].name, "demo");
+            assert_eq!(exited[0].status, "exit status: 7");
+        }
         other => panic!("expected empty Status after reap, got {other:?}"),
     }
 
@@ -363,6 +372,12 @@ async fn crashed_up_process_is_reaped_and_ports_released() {
         .await,
         Response::Ok
     );
+    match roundtrip(&state, Request::Status).await {
+        Response::Status { exited, .. } => {
+            assert!(exited.is_empty(), "a new up clears the crash record")
+        }
+        other => panic!("expected Status, got {other:?}"),
+    }
     assert_eq!(
         roundtrip(
             &state,
@@ -419,7 +434,7 @@ async fn multi_project_tcp_routes_have_distinct_hosts_and_ports() {
     );
 
     match roundtrip(&state, Request::Status).await {
-        Response::Status { projects } => {
+        Response::Status { projects, .. } => {
             assert_eq!(projects.len(), 2);
             let demo = projects.iter().find(|p| p.name == "demo").unwrap();
             let other = projects.iter().find(|p| p.name == "other").unwrap();
@@ -485,7 +500,7 @@ async fn preferred_ports_private_and_proxy_status() {
     );
 
     match roundtrip(&state, Request::Status).await {
-        Response::Status { projects } => {
+        Response::Status { projects, .. } => {
             let demo = &projects[0];
             assert!(
                 demo.services.iter().any(|s| {
@@ -573,7 +588,7 @@ async fn two_projects_same_preferred_get_distinct_ports() {
     );
 
     match roundtrip(&state, Request::Status).await {
-        Response::Status { projects } => {
+        Response::Status { projects, .. } => {
             let endpoint = |name: &str| -> (String, u16) {
                 let p = projects.iter().find(|p| p.name == name).unwrap();
                 let svc = p
@@ -644,7 +659,7 @@ async fn concurrent_up_same_preferred_no_collision() {
     assert_eq!(r2, Response::Ok);
 
     match roundtrip(&state, Request::Status).await {
-        Response::Status { projects } => {
+        Response::Status { projects, .. } => {
             assert_eq!(projects.len(), 2);
             let endpoints: Vec<(String, u16)> = projects
                 .iter()
@@ -807,7 +822,7 @@ time.sleep(3600)
     assert_eq!(guest_port2, 6379);
 
     let endpoints = match roundtrip(&state, Request::Status).await {
-        Response::Status { projects } => {
+        Response::Status { projects, .. } => {
             let label_ep = |name: &str| -> (String, u16) {
                 let p = projects.iter().find(|p| p.name == name).unwrap();
                 let svc = p

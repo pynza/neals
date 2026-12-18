@@ -52,6 +52,10 @@ neals down <name>      # or: neals down --all
 
 Log follow (`neals up` / `neals logs -f`): `Ctrl+Q` detach, `Ctrl+B` shell,
 `Ctrl+C` / `Ctrl+X` stop project.
+Status lines between logs: `✔ <proj>: N processes up`, `↻ <proc> crashed,
+restarting`, `✖ <proc> failed …`; `` `<proj>` stopped on its own (exit status: N) ``
+means the project command exited (exit 1). `neals status` shows process phases
+and projects that stopped on their own.
 
 ## `devenv.nix` (services)
 

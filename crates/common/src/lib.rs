@@ -2,6 +2,7 @@ pub mod client;
 pub mod devenv;
 pub mod hosts;
 pub mod ipc;
+pub mod procmgr;
 pub mod registry;
 pub mod xdg;
 
@@ -18,8 +19,8 @@ pub use hosts::{
     system_hosts_path, BEGIN_MARKER, END_MARKER, SYSTEM_HOSTS_MIRROR,
 };
 pub use ipc::{
-    decode_request, decode_response, encode_request, encode_response, ProjectRuntime, Request,
-    Response, ServiceRuntime, PROTOCOL_VERSION,
+    decode_request, decode_response, encode_request, encode_response, ProjectExit, ProjectRuntime,
+    Request, Response, ServiceRuntime, PROTOCOL_VERSION,
 };
 pub use registry::{Project, Registry};
 pub use xdg::{

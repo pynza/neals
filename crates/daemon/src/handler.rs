@@ -20,6 +20,7 @@ pub async fn handle_request(request: Request, state: &Arc<Mutex<AppState>>) -> R
             let state = state.lock().await;
             Response::Status {
                 projects: state.status(),
+                exited: state.exited(),
             }
         }
         Request::Up { project } => match up_project(&project, state).await {
@@ -246,6 +247,7 @@ async fn up_project(name: &str, state: &Arc<Mutex<AppState>>) -> Result<(), Stri
         state.http.apply_routes(&snapshot);
         return Err(format!("project `{name}` is already running"));
     }
+    state.exits.remove(name);
     state.projects.insert(
         name.to_string(),
         RunningProject {

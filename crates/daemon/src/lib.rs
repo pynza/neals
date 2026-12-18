@@ -42,6 +42,7 @@ pub async fn run() -> Result<()> {
     }
     let state = Arc::new(Mutex::new(AppState {
         projects: Default::default(),
+        exits: Default::default(),
         http,
         leases: Default::default(),
     }));

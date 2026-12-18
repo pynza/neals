@@ -39,6 +39,27 @@ keep flowing after processes start; `be | …` / `fe | …` appear alongside onc
 per-process logs exist (devenv ≥ 2). `neals logs <name> <process> -f` waits
 for those files and shows the merged bootstrap stream until they appear.
 
+### Process status
+
+devenv ≥ 2 exposes process states once every process is up. While following,
+neals prints them between log lines, and `neals status` lists them per project:
+
+```
+✔ shop: 4 processes up in 12.8s
+↻ worker crashed, restarting (restart 1)
+✖ worker failed after 5 restarts; see `neals logs shop worker`
+```
+
+Before that point devenv only reports progress as text: its failure lines
+(`✖ …`, `restart rate limit exceeded`) are shown in red, restarts in yellow.
+If a process fails during startup, devenv stops the whole project.
+
+When the project command exits on its own (Nix error, startup failure, crash),
+`neals up` / `logs -f` end with `` `shop` stopped on its own (exit status: 1) ``
+and exit with status 1; `neals status` keeps listing it until the next
+`up`/`down`. "Ready" means a process passed its `ready` probe; without one it
+only means started.
+
 ## Refresh
 
 `neals refresh <name>` stops the project if needed and re-evaluates the devenv

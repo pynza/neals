@@ -2,7 +2,7 @@ use crate::hosts;
 use crate::netns::NetHandle;
 use crate::ports::LoopbackLeases;
 use crate::proxy::HttpProxy;
-use neals_common::{service_host_name, ProjectRuntime, Registry, ServiceRuntime};
+use neals_common::{service_host_name, ProjectExit, ProjectRuntime, Registry, ServiceRuntime};
 use nix::errno::Errno;
 use nix::sys::signal::{kill, killpg, Signal};
 use nix::unistd::Pid;
@@ -65,6 +65,7 @@ impl BoundRoute {
                 host,
                 address: String::new(),
                 url: http_url(&self.public_host(project), proxy_port),
+                guest_port: None,
             },
             BoundTarget::Tcp {
                 host_ip,
@@ -75,6 +76,7 @@ impl BoundRoute {
                 host,
                 address: tcp_address(*host_ip, *host_port, *guest_port),
                 url: http_url(&self.public_host(project), proxy_port),
+                guest_port: Some(*guest_port),
             },
             BoundTarget::Tcp {
                 host_ip,
@@ -85,6 +87,7 @@ impl BoundRoute {
                 host,
                 address: tcp_address(*host_ip, *host_port, *guest_port),
                 url: String::new(),
+                guest_port: Some(*guest_port),
             },
         }
     }
@@ -123,9 +126,15 @@ pub struct RunningProject {
     pub _proxy_helpers: Vec<Child>,
 }
 
+pub struct ExitRecord {
+    pub status: String,
+    pub at: Instant,
+}
+
 #[derive(Default)]
 pub struct AppState {
     pub projects: HashMap<String, RunningProject>,
+    pub exits: HashMap<String, ExitRecord>,
     pub http: HttpProxy,
     pub leases: LoopbackLeases,
 }
@@ -147,6 +156,20 @@ impl AppState {
                     .collect(),
             })
             .collect()
+    }
+
+    pub fn exited(&self) -> Vec<ProjectExit> {
+        let mut exits: Vec<ProjectExit> = self
+            .exits
+            .iter()
+            .map(|(name, rec)| ProjectExit {
+                name: name.clone(),
+                status: rec.status.clone(),
+                secs_ago: rec.at.elapsed().as_secs(),
+            })
+            .collect();
+        exits.sort_by(|a, b| a.name.cmp(&b.name));
+        exits
     }
 
     pub fn is_running(&self, name: &str) -> bool {
@@ -210,6 +233,7 @@ impl AppState {
     }
 
     pub async fn stop(&mut self, name: &str) -> Result<(), String> {
+        self.exits.remove(name);
         let Some(mut running) = self.projects.remove(name) else {
             return Err(format!("project `{name}` is not running"));
         };
@@ -224,19 +248,26 @@ impl AppState {
             match project.child.try_wait() {
                 Ok(Some(status)) => {
                     eprintln!("project `{name}` exited unexpectedly ({status}); cleaning up");
-                    dead.push(name.clone());
+                    dead.push((name.clone(), status.to_string()));
                 }
                 Ok(None) => {}
                 Err(err) => {
                     eprintln!("try_wait `{name}`: {err}; cleaning up");
-                    dead.push(name.clone());
+                    dead.push((name.clone(), format!("unknown ({err})")));
                 }
             }
         }
-        for name in dead {
+        for (name, status) in dead {
             if let Some(running) = self.projects.remove(&name) {
                 self.finish_cleanup(&running).await;
             }
+            self.exits.insert(
+                name,
+                ExitRecord {
+                    status,
+                    at: Instant::now(),
+                },
+            );
         }
     }
 

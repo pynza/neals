@@ -32,7 +32,7 @@ pub fn status_warn(text: &str) -> Cell {
     colored_cell(text, TableColor::Yellow)
 }
 
-fn colored_cell(text: &str, color: TableColor) -> Cell {
+pub fn colored_cell(text: &str, color: TableColor) -> Cell {
     let cell = Cell::new(text);
     if use_color() {
         cell.fg(color)

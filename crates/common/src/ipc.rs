@@ -14,10 +14,27 @@ pub enum Request {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Response {
-    Pong { protocol: u32 },
+    Pong {
+        protocol: u32,
+    },
     Ok,
-    Error { message: String },
-    Status { projects: Vec<ProjectRuntime> },
+    Error {
+        message: String,
+    },
+    Status {
+        projects: Vec<ProjectRuntime>,
+        /// Projects that stopped on their own since their last `up`/`down`.
+        #[serde(default)]
+        exited: Vec<ProjectExit>,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ProjectExit {
+    pub name: String,
+    /// Exit status as printed by the OS, e.g. `exit status: 1`.
+    pub status: String,
+    pub secs_ago: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -39,6 +56,8 @@ pub struct ServiceRuntime {
     pub address: String,
     #[serde(default)]
     pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guest_port: Option<u16>,
 }
 
 impl ServiceRuntime {
@@ -144,8 +163,16 @@ mod tests {
             Response::Error {
                 message: "not running".into(),
             },
-            Response::Status { projects: vec![] },
             Response::Status {
+                projects: vec![],
+                exited: vec![ProjectExit {
+                    name: "crashed".into(),
+                    status: "exit status: 1".into(),
+                    secs_ago: 5,
+                }],
+            },
+            Response::Status {
+                exited: vec![],
                 projects: vec![ProjectRuntime {
                     name: "demo".into(),
                     pid: 42,
@@ -156,6 +183,7 @@ mod tests {
                         host: "demo_backend".into(),
                         address: String::new(),
                         url: "http://backend.demo.localhost/".into(),
+                        guest_port: None,
                     }],
                 }],
             },
@@ -165,6 +193,18 @@ mod tests {
             assert!(line.ends_with('\n'));
             assert_eq!(decode_response(&line).unwrap(), case);
         }
+    }
+
+    #[test]
+    fn status_without_exited_still_decodes() {
+        let res = decode_response("{\"Status\":{\"projects\":[]}}\n").unwrap();
+        assert_eq!(
+            res,
+            Response::Status {
+                projects: vec![],
+                exited: vec![],
+            }
+        );
     }
 
     #[test]

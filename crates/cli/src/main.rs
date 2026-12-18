@@ -3,6 +3,7 @@ mod doctor;
 mod init;
 mod live;
 mod logs;
+mod procstatus;
 mod refresh;
 mod shell;
 mod style;
@@ -185,7 +186,7 @@ confirmation (use -y/--yes to skip). Does not remove source, devenv.lock,\n\
         hard: bool,
     },
 
-    #[command(about = "Show running projects, DNS names, addresses, and URLs")]
+    #[command(about = "Show running projects, routes, process phases, and recent crashes")]
     Status,
 
     #[command(
@@ -617,7 +618,7 @@ pub(crate) fn cmd_up(project: &str, detach: bool) -> Result<ExitCode> {
     })? {
         Response::Ok => {
             style::print_ok(&format!("started `{project}`"));
-            if let Ok(Response::Status { projects }) = with_daemon(Request::Status) {
+            if let Ok(Response::Status { projects, .. }) = with_daemon(Request::Status) {
                 if let Some(p) = projects.iter().find(|p| p.name == project) {
                     for svc in &p.services {
                         println!("  → {}", style::accent(&svc.summary()));
@@ -643,6 +644,7 @@ fn after_live_view(project: &str, outcome: LiveOutcome) -> Result<ExitCode> {
             let path = project_path(project)?;
             shell::enter_project_shell(project, &path)
         }
+        LiveOutcome::Failed => Ok(ExitCode::FAILURE),
         _ => Ok(ExitCode::SUCCESS),
     }
 }
@@ -682,79 +684,169 @@ fn cmd_down_all() -> Result<()> {
 
 pub(crate) fn running_projects() -> Result<Vec<neals_common::ProjectRuntime>> {
     match with_daemon(Request::Status)? {
-        Response::Status { projects } => Ok(projects),
+        Response::Status { projects, .. } => Ok(projects),
         Response::Error { message } => bail!("{message}"),
         other => bail!("unexpected response from nealsd: {other:?}"),
     }
 }
 
 pub(crate) fn cmd_status() -> Result<()> {
-    let projects = running_projects()?;
-    if projects.is_empty() {
+    let (projects, exited) = match with_daemon(Request::Status)? {
+        Response::Status { projects, exited } => (projects, exited),
+        Response::Error { message } => bail!("{message}"),
+        other => bail!("unexpected response from nealsd: {other:?}"),
+    };
+    if projects.is_empty() && exited.is_empty() {
         style::print_dim("no projects running");
         return Ok(());
     }
+    let registry = Registry::load().ok();
     for (i, project) in projects.iter().enumerate() {
         if i > 0 {
             println!();
         }
-        println!("{}", format_project_status(project));
+        let processes = registry
+            .as_ref()
+            .and_then(|r| r.get(&project.name))
+            .and_then(|p| project_processes(&p.path));
+        println!("{}", format_project_status(project, processes.as_deref()));
+    }
+    if !exited.is_empty() && !projects.is_empty() {
+        println!();
+    }
+    for exit in &exited {
+        style::print_err(&format!(
+            "`{}` stopped on its own {} ago ({}); see `neals logs {}`",
+            exit.name,
+            format_uptime(exit.secs_ago),
+            exit.status,
+            exit.name
+        ));
     }
     Ok(())
 }
 
-fn format_project_status(project: &neals_common::ProjectRuntime) -> String {
-    let body = if project.services.is_empty() {
-        empty_services_table()
-    } else {
-        status_services_table(&project.services)
-    };
+fn project_processes(
+    project_dir: &std::path::Path,
+) -> Option<Vec<neals_common::procmgr::ProcessInfo>> {
+    let runtime = neals_common::devenv::devenv_runtime(project_dir).ok()?;
+    neals_common::procmgr::list(&neals_common::procmgr::socket_path(&runtime)).ok()
+}
+
+fn format_project_status(
+    project: &neals_common::ProjectRuntime,
+    processes: Option<&[neals_common::procmgr::ProcessInfo]>,
+) -> String {
+    let mut table = style::new_table();
+    table.set_header(vec![
+        style::header_cell("Service"),
+        style::header_cell("Status"),
+        style::header_cell("Host"),
+        style::header_cell("Address"),
+        style::header_cell("Url"),
+    ]);
+    let list = processes.unwrap_or_default();
+    let backing = match_processes(&project.services, list);
+    for (svc, proc_idx) in project.services.iter().zip(&backing) {
+        let process = proc_idx.map(|i| &list[i]);
+        let name = match process {
+            Some(p) if p.name != svc.name => format!("{} ({})", svc.name, p.name),
+            _ => svc.name.clone(),
+        };
+        table.add_row(vec![
+            Cell::new(name),
+            process_status_cell(processes.is_some(), process),
+            status_cell(&svc.host),
+            status_cell(&svc.address),
+            status_cell(&svc.url),
+        ]);
+    }
+    let extra: Vec<_> = list
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| !backing.contains(&Some(*i)))
+        .map(|(_, p)| p)
+        .collect();
+    for p in &extra {
+        table.add_row(vec![
+            Cell::new(&p.name),
+            process_status_cell(true, Some(p)),
+            Cell::new("<none>"),
+            Cell::new("<none>"),
+            Cell::new("<none>"),
+        ]);
+    }
+    if project.services.is_empty() && extra.is_empty() {
+        table.add_row(vec![
+            Cell::new("<none>"),
+            process_status_cell(processes.is_some(), None),
+            Cell::new("<none>"),
+            Cell::new("<none>"),
+            Cell::new("<none>"),
+        ]);
+    }
     with_titled_top_border(
-        &body,
+        &table.to_string(),
         &project.name,
         project.pid,
         &format_uptime(project.uptime_secs),
     )
 }
 
-fn status_cell(value: &str) -> Cell {
-    Cell::new(if value.is_empty() { "none" } else { value })
-}
-
-fn status_services_table(services: &[neals_common::ServiceRuntime]) -> String {
-    let mut table = style::new_table();
-    table.set_header(vec![
-        style::header_cell("Service"),
-        style::header_cell("Host"),
-        style::header_cell("Address"),
-        style::header_cell("Url"),
-    ]);
-    for svc in services {
-        table.add_row(vec![
-            Cell::new(&svc.name),
-            status_cell(&svc.host),
-            status_cell(&svc.address),
-            status_cell(&svc.url),
-        ]);
+/// Same name first, else the process declaring the service's guest port (`db` → `mysql`).
+fn match_processes(
+    services: &[neals_common::ServiceRuntime],
+    list: &[neals_common::procmgr::ProcessInfo],
+) -> Vec<Option<usize>> {
+    let mut backing: Vec<Option<usize>> = services
+        .iter()
+        .map(|svc| list.iter().position(|p| p.name == svc.name))
+        .collect();
+    for (slot, svc) in services.iter().enumerate() {
+        let Some(port) = svc.guest_port.filter(|_| backing[slot].is_none()) else {
+            continue;
+        };
+        backing[slot] = list.iter().enumerate().position(|(i, p)| {
+            !backing.contains(&Some(i))
+                && !services.iter().any(|s| s.name == p.name)
+                && p.ports.iter().any(|pp| pp.port == port)
+        });
     }
-    table.to_string()
+    backing
 }
 
-fn empty_services_table() -> String {
-    let mut table = style::new_table();
-    table.set_header(vec![
-        style::header_cell("Service"),
-        style::header_cell("Host"),
-        style::header_cell("Address"),
-        style::header_cell("Url"),
-    ]);
-    table.add_row(vec![
-        Cell::new("none"),
-        Cell::new("none"),
-        Cell::new("none"),
-        Cell::new("none"),
-    ]);
-    table.to_string()
+fn process_status_cell(
+    manager_reachable: bool,
+    process: Option<&neals_common::procmgr::ProcessInfo>,
+) -> Cell {
+    use comfy_table::Color;
+    let Some(p) = process else {
+        let text = if manager_reachable {
+            "<none>"
+        } else {
+            "<unknown>"
+        };
+        return style::colored_cell(text, Color::DarkGrey);
+    };
+    let (tone, text) = procstatus::phase_label(p);
+    let cell = style::colored_cell(
+        &text,
+        match tone {
+            procstatus::Tone::Ok => Color::Green,
+            procstatus::Tone::Warn => Color::Yellow,
+            procstatus::Tone::Err => Color::Red,
+            procstatus::Tone::Dim => Color::DarkGrey,
+        },
+    );
+    if tone == procstatus::Tone::Err && style::use_color() {
+        cell.add_attribute(comfy_table::Attribute::Bold)
+    } else {
+        cell
+    }
+}
+
+fn status_cell(value: &str) -> Cell {
+    Cell::new(if value.is_empty() { "<none>" } else { value })
 }
 
 fn with_titled_top_border(table: &str, name: &str, pid: u32, uptime: &str) -> String {
@@ -851,6 +943,7 @@ fn project_path(name: &str) -> Result<std::path::PathBuf> {
 #[cfg(test)]
 mod format_tests {
     use super::{format_project_status, format_uptime, titled_border_line, visible_width};
+    use neals_common::procmgr::ProcessInfo;
     use neals_common::{ProjectRuntime, ServiceRuntime};
 
     #[test]
@@ -873,26 +966,31 @@ mod format_tests {
 
     #[test]
     fn format_project_status_keeps_name_inside_box() {
-        let text = format_project_status(&ProjectRuntime {
-            name: "demo".into(),
-            pid: 1234,
-            netns_pid: 0,
-            uptime_secs: 125,
-            services: vec![
-                ServiceRuntime {
-                    name: "db".into(),
-                    host: "demo_db".into(),
-                    address: "127.53.0.1:3306".into(),
-                    url: String::new(),
-                },
-                ServiceRuntime {
-                    name: "mailpit".into(),
-                    host: "demo_mailpit".into(),
-                    address: "127.53.0.2:8025".into(),
-                    url: "http://mailpit.demo.localhost/".into(),
-                },
-            ],
-        });
+        let text = format_project_status(
+            &ProjectRuntime {
+                name: "demo".into(),
+                pid: 1234,
+                netns_pid: 0,
+                uptime_secs: 125,
+                services: vec![
+                    ServiceRuntime {
+                        name: "db".into(),
+                        host: "demo_db".into(),
+                        address: "127.53.0.1:3306".into(),
+                        url: String::new(),
+                        guest_port: Some(3306),
+                    },
+                    ServiceRuntime {
+                        name: "mailpit".into(),
+                        host: "demo_mailpit".into(),
+                        address: "127.53.0.2:8025".into(),
+                        url: "http://mailpit.demo.localhost/".into(),
+                        guest_port: Some(8025),
+                    },
+                ],
+            },
+            None,
+        );
         let first = text.lines().next().unwrap();
         assert!(first.starts_with('┌'));
         assert!(first.contains("demo"));
@@ -906,8 +1004,54 @@ mod format_tests {
         assert!(text.contains("demo_mailpit"));
         assert!(text.contains("127.53.0.1:3306"));
         assert!(text.contains("http://mailpit.demo.localhost/"));
-        assert!(text.contains("none"));
+        assert!(text.contains("<none>"));
         assert!(text.lines().last().unwrap().starts_with('└'));
+    }
+
+    #[test]
+    fn format_project_status_merges_processes() {
+        use neals_common::procmgr::ProcessPort;
+        let info = |name: &str, phase: &str, restart_count, ports: &[u16]| ProcessInfo {
+            name: name.into(),
+            phase: phase.into(),
+            restart_count,
+            ports: ports.iter().map(|&port| ProcessPort { port }).collect(),
+        };
+        let service = |name: &str, port: u16| ServiceRuntime {
+            name: name.into(),
+            host: format!("demo_{name}"),
+            address: format!("127.53.0.1:{port}"),
+            url: String::new(),
+            guest_port: Some(port),
+        };
+        let project = ProjectRuntime {
+            name: "demo".into(),
+            pid: 1,
+            netns_pid: 0,
+            uptime_secs: 5,
+            services: vec![service("web", 8000), service("db", 3306)],
+        };
+        let procs = vec![
+            info("mysql", "ready", 0, &[3306]),
+            info("web", "ready", 1, &[]),
+            info("worker", "gave_up", 5, &[]),
+        ];
+        let text = format_project_status(&project, Some(&procs));
+        let row = |name: &str| text.lines().find(|l| l.contains(name)).unwrap().to_string();
+        assert!(text.contains("Status"));
+        assert!(row("demo_web").contains("✔ ready (1 restart)"));
+        assert!(row("demo_db").contains("db (mysql)"));
+        assert!(row("demo_db").contains("✔ ready"));
+        assert!(row("worker").contains("✖ failed (5 restarts)"));
+        assert!(row("worker").contains("<none>"));
+        assert_eq!(text.matches("mysql").count(), 1, "mysql has no own row");
+
+        let unknown = format_project_status(&project, None);
+        assert!(unknown
+            .lines()
+            .find(|l| l.contains("demo_web"))
+            .unwrap()
+            .contains("<unknown>"));
     }
 }
 
