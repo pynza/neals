@@ -74,6 +74,7 @@ pub fn run_doctor() -> Result<ExitCode> {
         check_hosts_path_unit(),
         check_hosts_sync(),
         check_host_loopback(),
+        check_skill(),
         check_daemon_ping(),
     ];
 
@@ -303,6 +304,13 @@ fn check_daemon_ping() -> Check {
             )
         }
         Ok(false) => Check::info("daemon", "not running (auto-starts on `neals up`)"),
+    }
+}
+
+fn check_skill() -> Check {
+    match crate::skill::doctor_status() {
+        (true, detail) => Check::info("skill", detail),
+        (false, detail) => Check::warn("skill", detail),
     }
 }
 

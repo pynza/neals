@@ -164,6 +164,13 @@ for interactive work.
 .B doctor
 Check tools, directories, HTTP bind, and daemon.
 .TP
+.BI skill " install " [ agent... ]
+Install or update the bundled agent skill in \fI~/.claude/skills\fR
+(Claude Code, OpenCode, Cursor) and/or \fI~/.agents/skills\fR
+(Codex, OpenCode, Gemini CLI, GitHub Copilot, Cursor); without arguments, for
+the agents found in \fB$HOME\fR.
+\fBskill uninstall\fR removes it, \fBskill show\fR prints it.
+.TP
 .BI completions " shell"
 Print a one-line snippet to enable shell completion
 (\fBbash\fR, \fBzsh\fR, \fBfish\fR, \fBelvish\fR, \fBpowershell\fR).

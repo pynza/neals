@@ -6,6 +6,7 @@ mod logs;
 mod procstatus;
 mod refresh;
 mod shell;
+mod skill;
 mod style;
 
 use anyhow::{bail, Context, Result};
@@ -274,11 +275,38 @@ With the packaged daemon, `neals-hosts-sync.path` applies /run/neals/hosts into
         action: Option<HostsCmd>,
     },
 
+    #[command(
+        about = "Install the neals skill for coding agents",
+        long_about = "\
+Writes the skill bundled with this neals version where agents read user skills:
+~/.claude/skills (Claude Code; also read by OpenCode and Cursor) and/or
+~/.agents/skills (Codex, OpenCode, Gemini CLI, GitHub Copilot, Cursor), using
+the fewest directories for the chosen agents. Re-run after upgrading neals;
+`neals doctor` reports an outdated copy."
+    )]
+    Skill {
+        #[command(subcommand)]
+        action: SkillCmd,
+    },
+
     #[command(about = "Print shell completion code")]
     Completions {
         #[arg(help = "Target shell")]
         shell: CompletionShell,
     },
+}
+
+#[derive(Subcommand, Debug, Clone)]
+enum SkillCmd {
+    #[command(about = "Install or update the skill (default: agents found in $HOME)")]
+    Install {
+        #[arg(value_enum, help = "Agents to install for")]
+        agents: Vec<skill::Agent>,
+    },
+    #[command(about = "Remove the skill from every directory neals writes")]
+    Uninstall,
+    #[command(about = "Print the bundled skill")]
+    Show,
 }
 
 #[derive(Subcommand, Debug, Clone)]
@@ -425,6 +453,14 @@ fn run() -> Result<ExitCode> {
         }
         Commands::Hosts { action } => {
             cmd_hosts(action.unwrap_or(HostsCmd::Show))?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Skill { action } => {
+            match action {
+                SkillCmd::Install { agents } => skill::install(&agents)?,
+                SkillCmd::Uninstall => skill::uninstall()?,
+                SkillCmd::Show => print!("{}", skill::SKILL),
+            }
             Ok(ExitCode::SUCCESS)
         }
         Commands::Completions { shell } => {

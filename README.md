@@ -91,4 +91,4 @@ rules, and env injection: [docs/services.md](docs/services.md).
 | [Services](docs/services.md) | `neals.services`, env, HTTP modes |
 | [Examples](docs/examples/) | Reference `devenv.nix` snippets |
 | [Develop](docs/develop.md) | Build, test, releases |
-| [Agent skill](docs/agent-skills/neals/) | Portable skill for coding agents ([agentskills.io](https://agentskills.io)) — copy to e.g. `~/.cursor/skills/neals/` |
+| [Agent skill](docs/agent-skills/neals/) | Portable skill for coding agents ([agentskills.io](https://agentskills.io)) — `neals skill install` (Claude Code, Codex, Cursor, OpenCode, Gemini CLI, Copilot) |

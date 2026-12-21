@@ -4,6 +4,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versioning: [SemVer](https://semver.org/). The IPC protocol version is bumped on
 any incompatible change between `neals` and `nealsd`.
 
+## [Unreleased]
+
+### Added
+
+- `neals skill install [AGENT…]` installs the agent skill bundled with this
+  version: `~/.claude/skills` for Claude Code, `~/.agents/skills` for Codex,
+  Gemini CLI and GitHub Copilot (OpenCode and Cursor read both), using the
+  fewest directories. Without arguments it targets the agents found in
+  `$HOME` and refreshes copies already installed; it never overwrites a
+  different skill. `neals skill uninstall` / `show`; `neals doctor` warns when
+  an installed copy is older than the binary.
+
 ## [2.0.1] - 2026-12-18
 
 ### Added
