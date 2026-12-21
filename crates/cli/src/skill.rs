@@ -46,6 +46,13 @@ impl Dir {
         }
     }
 
+    fn home_label(self) -> &'static str {
+        match self {
+            Dir::Claude => "~/.claude",
+            Dir::Agents => "~/.agents",
+        }
+    }
+
     fn skill_file(self, home: &Path) -> PathBuf {
         home.join(self.relative()).join(SKILL_NAME).join("SKILL.md")
     }
@@ -238,8 +245,8 @@ pub fn doctor_status() -> (bool, String) {
     for dir in Dir::ALL {
         let path = dir.skill_file(&home);
         match installed(&path) {
-            Installed::Current => current.push(format!("~/{}", dir.relative())),
-            Installed::Outdated => outdated.push(format!("~/{}", dir.relative())),
+            Installed::Current => current.push(dir.home_label()),
+            Installed::Outdated => outdated.push(dir.home_label()),
             Installed::Missing | Installed::Foreign => {}
         }
     }
@@ -247,7 +254,7 @@ pub fn doctor_status() -> (bool, String) {
         return (
             false,
             format!(
-                "outdated in {}; run `neals skill install`",
+                "outdated ({}); run `neals skill install`",
                 outdated.join(", ")
             ),
         );
@@ -255,7 +262,7 @@ pub fn doctor_status() -> (bool, String) {
     if current.is_empty() {
         return (true, "not installed (`neals skill install`)".into());
     }
-    (true, format!("up to date in {}", current.join(", ")))
+    (true, format!("up to date ({})", current.join(", ")))
 }
 
 #[cfg(test)]
