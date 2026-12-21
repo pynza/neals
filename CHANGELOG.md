@@ -4,7 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versioning: [SemVer](https://semver.org/). The IPC protocol version is bumped on
 any incompatible change between `neals` and `nealsd`.
 
-## [Unreleased]
+## [2.0.2] - 2026-12-21
 
 ### Added
 
